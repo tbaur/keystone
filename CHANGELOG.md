@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/tbaur/keystone/compare/v1.1.0...v1.1.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* stop the log panel springing sideways on a trackpad swipe ([b33c7cd](https://github.com/tbaur/keystone/commit/b33c7cd6001809fdc70ef6007a5b9f5dde7a6e6d))
+
 ## [1.1.0](https://github.com/tbaur/keystone/compare/v1.0.4...v1.1.0) (2026-11-27)
 
 
