@@ -419,11 +419,12 @@ kbd {
 
 /* Log */
 
+/* The log scrolls only up and down: a long line ends in an ellipsis or wraps, so nothing is wider than the panel. A sideways trackpad swipe would still stretch the panel and spring it back, so that axis has no overscroll at all. Up and down, the panel bounces at either end but does not scroll the page. */
 .log-scroll {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden auto;
+  overscroll-behavior: none contain;
   outline: none;
   padding-bottom: 12px;
 }
