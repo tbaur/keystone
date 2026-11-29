@@ -195,3 +195,38 @@ describe('page footer', () => {
     assert.ok(line?.includes(`>Keystone v${version}</a>`), 'the footer version must match package.json')
   })
 })
+
+/** The declarations of the stylesheet's top-level rule for one selector, with `overflow` and `overscroll-behavior` split into their x and y longhands. */
+function cssRule(css: string, selector: string): Map<string, string> {
+  const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const head = `\n${selector} {`
+  const start = code.indexOf(head)
+  assert.ok(start >= 0, `styles.css must have a top-level ${selector} rule`)
+  const body = code.slice(start + head.length, code.indexOf('}', start))
+  const rule = new Map<string, string>()
+  for (const declaration of body.split(';')) {
+    const colon = declaration.indexOf(':')
+    if (colon < 0) continue
+    const property = declaration.slice(0, colon).trim()
+    const value = declaration.slice(colon + 1).trim()
+    if (property === 'overflow' || property === 'overscroll-behavior') {
+      const [x = '', y = x] = value.split(/\s+/)
+      rule.set(`${property}-x`, x)
+      rule.set(`${property}-y`, y)
+    } else {
+      rule.set(property, value)
+    }
+  }
+  return rule
+}
+
+describe('log panel', () => {
+  it('scrolls and bounces only up and down, so a sideways swipe leaves it in place', () => {
+    const css = readFileSync(join(import.meta.dirname, '..', 'src/web/styles.css'), 'utf8')
+    const rule = cssRule(css, '.log-scroll')
+    assert.equal(rule.get('overflow-x'), 'hidden')
+    assert.equal(rule.get('overflow-y'), 'auto')
+    assert.equal(rule.get('overscroll-behavior-x'), 'none')
+    assert.equal(rule.get('overscroll-behavior-y'), 'contain')
+  })
+})
