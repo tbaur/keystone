@@ -26,7 +26,8 @@ The full security model is in [docs/architecture.md](docs/architecture.md#securi
 
 ## How the repository is checked
 
-- `npm audit` in CI for the runtime dependencies, and Dependency Review on each pull request
+- `npm audit` in CI: runtime dependencies at moderate severity and above, and the full tree, development tools included, at high and above
+- Dependency Review on each pull request
 - Dependabot alerts and security updates, plus weekly version updates for npm packages and GitHub Actions
 - CodeQL for the TypeScript code and the workflows
 - Secret scanning with push protection
