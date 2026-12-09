@@ -33,6 +33,11 @@ jobs:
         run: npm ci
       - name: Audit
         run: npm audit --omit=dev --audit-level=moderate
+      # The gate above covers only runtime dependencies. Development tools run
+      # on every developer machine and in CI, so high and critical advisories
+      # in them fail the build too.
+      - name: Audit full tree
+        run: npm audit --audit-level=high
       - name: Typecheck, lint and test
         run: npm run check
       - name: Build

@@ -1,7 +1,7 @@
 name: Dependency Review
 
 # Fails a pull request that adds a dependency with a known vulnerability, at the
-# same level that the CI audit uses.
+# same level that the CI runtime audit uses.
 
 on:
   pull_request:
