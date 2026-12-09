@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/tbaur/keystone/compare/v1.1.1...v1.1.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** patch the ws advisory and clear dev dependency advisories ([#40](https://github.com/tbaur/keystone/issues/40)) ([679bf7e](https://github.com/tbaur/keystone/commit/679bf7e5bc026dbb21988461cca4f751e8712a05))
+
 ## [1.1.1](https://github.com/tbaur/keystone/compare/v1.1.0...v1.1.1) (2026-11-29)
 
 
