@@ -56,7 +56,7 @@ GitHub added this step in its [change for pull requests created by bots](https:/
 
 Under **Settings → Actions → General → Workflow permissions**:
 
-1. **Read and write permissions**
+1. **Read repository contents and packages permissions.** Each workflow asks for any extra permissions it needs, and `release.yml` asks for `contents: write` and `pull-requests: write`.
 2. **Allow GitHub Actions to create and approve pull requests**
 
 Without the second setting, release-please can update its branch but cannot open the Release PR.
@@ -67,7 +67,7 @@ Without the second setting, release-please can update its branch but cannot open
 
 - **A pull request is required** before merging. It needs no approving review, because there is one maintainer.
 - **The rules apply to administrators too**, so nobody pushes to `main` directly.
-- **The CI jobs must pass.** That includes the Release PR, so approve its checks before you merge it.
+- **These checks must pass:** `Node 24` and `Node 26` from CI, and `Review` from Dependency Review. They are tied to GitHub Actions, and a branch does not have to be up to date with `main` first. That includes the Release PR, so approve its checks before you merge it.
 - **Squash merges only**, with the pull request title as the commit subject and an empty body, because release-please reads that subject.
 - **Linear history**, and no force pushes or deletion of `main`.
 
