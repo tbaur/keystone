@@ -16,7 +16,7 @@ import type { ConnectionState, InstanceSnapshot } from '../src/shared/types.ts'
 function source(name: string, api: ConnectionState, logs: ConnectionState): SnapshotSource {
   const snapshot: InstanceSnapshot = {
     name, uiUrl: 'https://host.test', api: { state: api, since: 0, error: null }, logs: { state: logs, since: 0, error: null },
-    homebridge: null, childBridges: [], plugins: [], pluginsError: null, accessories: null, accessoriesError: null, host: null, updatedAt: null,
+    homebridge: null, nodeJs: null, childBridges: [], plugins: [], pluginsError: null, accessories: null, accessoriesError: null, host: null, updatedAt: null,
   }
   return { snapshot: () => snapshot }
 }

@@ -12,7 +12,7 @@
 
 import type {
   AccessorySummary, ChildBridgeSummary, Connection, ConnectionState, HomebridgeSummary, HostStats, InstanceSnapshot, LogCount, LogLevel,
-  LogLine, LogPage, LowBattery, Overview, PluginSummary, RunState,
+  LogLine, LogPage, LowBattery, NodeJsSummary, Overview, PluginSummary, RunState,
 } from '../shared/types.ts'
 
 export class ShapeError extends Error {
@@ -125,6 +125,16 @@ function readHomebridge(value: unknown, what: string): HomebridgeSummary {
   }
 }
 
+function readNodeJs(value: unknown, what: string): NodeJsSummary {
+  const node = record(value, what)
+  return {
+    version: nullable(node.version, `${what}.version`, text),
+    latestVersion: nullable(node.latestVersion, `${what}.latestVersion`, text),
+    updateAvailable: flag(node.updateAvailable, `${what}.updateAvailable`),
+    unsupported: flag(node.unsupported, `${what}.unsupported`),
+  }
+}
+
 function readChildBridge(value: unknown, what: string): ChildBridgeSummary {
   const bridge = record(value, what)
   return {
@@ -174,6 +184,7 @@ function readInstance(value: unknown, what: string): InstanceSnapshot {
     api: readConnection(instance.api, `${what}.api`),
     logs: readConnection(instance.logs, `${what}.logs`),
     homebridge: nullable(instance.homebridge, `${what}.homebridge`, readHomebridge),
+    nodeJs: nullable(instance.nodeJs, `${what}.nodeJs`, readNodeJs),
     childBridges: list(instance.childBridges, `${what}.childBridges`, readChildBridge),
     plugins: list(instance.plugins, `${what}.plugins`, readPlugin),
     pluginsError: nullable(instance.pluginsError, `${what}.pluginsError`, text),

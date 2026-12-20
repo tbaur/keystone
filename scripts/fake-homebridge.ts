@@ -18,7 +18,7 @@ import { hashPassword } from '../src/server/auth/password.ts'
 import type { Config } from '../src/server/config.ts'
 import { startDashboard } from '../src/server/dashboard-server.ts'
 import { createLogger } from '../src/server/logger.ts'
-import { FakeHomebridge, fakeChildBridge, homebridgeLine } from '../test/helpers/fake-homebridge.ts'
+import { FakeHomebridge, fakeChildBridge, fakeNodeJs, homebridgeLine } from '../test/helpers/fake-homebridge.ts'
 
 const USER = 'example'
 const PASSWORD = 'keystone-dev-password'
@@ -33,6 +33,8 @@ interface Profile {
   bridgeName: string
   childBridges: unknown[]
   plugins: unknown[]
+  /** The `/api/status/nodejs` answer. */
+  nodeJs: unknown
   accessories: unknown[]
   /** Logged once, at the start of the history. */
   startup: Message[]
@@ -54,6 +56,7 @@ const FIRST: Profile = {
   bridgeName: 'Example Bridge',
   childBridges: [fakeChildBridge('Sensor Bridge', 'homebridge-example-sensor', 'ok', 1), fakeChildBridge('Camera Bridge', 'homebridge-example-camera', 'down', 2)],
   plugins: [UI_PLUGIN, plugin('homebridge-example-lights', 'Lights', '2.0.0', '2.1.0'), plugin('homebridge-example-sensor', 'Sensor', '1.3.0'), plugin('homebridge-example-camera', 'Camera', '0.9.2')],
+  nodeJs: fakeNodeJs('v24.12.0'),
   accessories: [
     service('a1', 2, 'Front Door Sensor', 'Front Door Sensor', 'Contact Sensor', { ContactSensorState: 0, StatusLowBattery: 1 }),
     service('a1b', 2, 'Front Door Sensor', 'Battery', 'Battery', { BatteryLevel: 12, StatusLowBattery: 1 }),
@@ -80,6 +83,7 @@ const SECOND: Profile = {
   bridgeName: 'Second Bridge',
   childBridges: [fakeChildBridge('Climate Bridge', 'homebridge-example-climate', 'ok', 3), fakeChildBridge('Lock Bridge', 'homebridge-example-lock', 'ok', 4)],
   plugins: [UI_PLUGIN, plugin('homebridge-example-climate', 'Climate', '1.4.0', '1.5.0'), plugin('homebridge-example-lock', 'Lock', '3.2.1')],
+  nodeJs: fakeNodeJs('v24.11.1', 'v24.12.0'),
   accessories: [
     service('b1', 2, 'Zone Two Thermostat', 'Zone Two Thermostat', 'Thermostat', { CurrentTemperature: 21.5, TargetTemperature: 21 }),
     service('b2', 3, 'Zone Two Lock', 'Zone Two Lock', 'Lock Mechanism', { LockCurrentState: 1, StatusLowBattery: 1, BatteryLevel: 18 }),
@@ -124,8 +128,8 @@ function history(profile: Profile, count: number): string[] {
 }
 
 function fake(profile: Profile, port: number, lines: number): Promise<FakeHomebridge> {
-  const { bridgeName, childBridges, plugins, accessories } = profile
-  return new FakeHomebridge({ port, log: history(profile, lines), bridgeName, childBridges, plugins, accessories, timeZone: TIME_ZONE }).start()
+  const { bridgeName, childBridges, plugins, nodeJs, accessories } = profile
+  return new FakeHomebridge({ port, log: history(profile, lines), bridgeName, childBridges, plugins, nodeJs, accessories, timeZone: TIME_ZONE }).start()
 }
 
 async function main(): Promise<void> {

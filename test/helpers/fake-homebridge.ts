@@ -29,6 +29,8 @@ export interface FakeHomebridgeOptions {
   childBridges?: unknown[]
   /** The `/api/plugins` response. */
   plugins?: unknown[]
+  /** The `/api/status/nodejs` response. */
+  nodeJs?: unknown
   /** The `/api/accessories` response. */
   accessories?: unknown[]
   /** The IANA zone that `/api/status/uptime` reports for the host. */
@@ -55,6 +57,7 @@ export class FakeHomebridge {
   private readonly bridgeName: string
   private readonly childBridges: unknown[]
   private readonly plugins: unknown[]
+  private readonly nodeJs: unknown
   private readonly tokens = new Set<string>()
   private readonly tails = new Set<Socket>()
   private server: Server | null = null
@@ -68,6 +71,7 @@ export class FakeHomebridge {
     this.bridgeName = options.bridgeName ?? 'Example Bridge'
     this.childBridges = options.childBridges ?? defaultChildBridges()
     this.plugins = options.plugins ?? defaultPlugins()
+    this.nodeJs = options.nodeJs ?? fakeNodeJs('v24.1.0', 'v24.2.0')
     this.accessories = options.accessories ?? defaultAccessories()
     this.timeZone = options.timeZone ?? 'UTC'
     this.port = options.port ?? 0
@@ -194,6 +198,7 @@ export class FakeHomebridge {
       '/api/status/uptime': { time: { current: 0, uptime: 266400, timezone: 'UTC', timezoneName: this.timeZone }, processUptime: 3600 },
       '/api/status/network': { net: { iface: 'en0', rx_sec: 1850000, tx_sec: 240000 }, point: 1.99 },
       '/api/status/homebridge-version': { name: 'homebridge', installedVersion: '1.11.0', latestVersion: '1.11.1', updateAvailable: true },
+      '/api/status/nodejs': this.nodeJs,
       '/api/plugins': this.plugins,
       '/api/accessories': this.accessories,
     }
@@ -213,6 +218,14 @@ export function homebridgeLine(time: string, plugin: string | null, message: str
 export function fakeChildBridge(name: string, plugin: string, status: 'ok' | 'down', index: number): unknown {
   const id = index.toString(16).padStart(2, '0')
   return { status, name, plugin, username: `02:00:00:00:00:${id}`, pin: FAKE_PIN, setupUri: FAKE_SETUP_URI, identifier: `0200000000000${id.padStart(3, '0')}`, manuallyStopped: false, paired: true }
+}
+
+/** A `/api/status/nodejs` answer, with the install path and the other fields that Keystone leaves out. */
+export function fakeNodeJs(current: string, latest = current): unknown {
+  return {
+    currentVersion: current, latestVersion: latest, updateAvailable: current !== latest, showNodeUnsupportedWarning: false,
+    installPath: '/home/user/.local/bin', npmVersion: 'v11.0.0', architecture: 'arm64', supportsNodeJs24: true,
+  }
 }
 
 function defaultChildBridges(): unknown[] {

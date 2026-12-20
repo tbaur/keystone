@@ -61,6 +61,16 @@ export interface HomebridgeSummary {
   updateAvailable: boolean
 }
 
+/** The Node.js that runs Homebridge, as Homebridge UI judges it. Versions have no leading "v", like Homebridge's. */
+export interface NodeJsSummary {
+  version: string | null
+  latestVersion: string | null
+  /** Already filtered by the Node.js update setting in Homebridge UI. */
+  updateAvailable: boolean
+  /** True when Homebridge UI does not support this major version of Node.js. */
+  unsupported: boolean
+}
+
 export interface ChildBridgeSummary {
   name: string
   plugin: string | null
@@ -96,6 +106,8 @@ export interface InstanceSnapshot {
   api: Connection
   logs: Connection
   homebridge: HomebridgeSummary | null
+  /** Null until Homebridge UI has reported it once. */
+  nodeJs: NodeJsSummary | null
   childBridges: ChildBridgeSummary[]
   plugins: PluginSummary[]
   /** Why the last plugin and version poll failed, or null when it worked. */

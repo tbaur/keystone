@@ -9,7 +9,7 @@
  * stay on the server.
  */
 import type {
-  AccessorySummary, ChildBridgeSummary, HomebridgeSummary, HostStats, LowBattery, PluginSummary, RunState,
+  AccessorySummary, ChildBridgeSummary, HomebridgeSummary, HostStats, LowBattery, NodeJsSummary, PluginSummary, RunState,
 } from '../../shared/types.ts'
 import { asArray, asBoolean, asNumber, asRecord, asString } from '../json.ts'
 
@@ -38,6 +38,25 @@ export function mapHomebridgeVersion(value: unknown): HomebridgeVersion {
     latestVersion: asString(version.latestVersion),
     updateAvailable: asBoolean(version.updateAvailable) ?? false,
   }
+}
+
+/**
+ * From GET /api/status/nodejs. Homebridge UI writes Node.js versions as
+ * "v24.1.0"; the card shows them without the "v", as it shows Homebridge's.
+ * The answer also holds the install path, which stays on the server.
+ */
+export function mapNodeJsVersion(value: unknown): NodeJsSummary {
+  const node = asRecord(value) ?? {}
+  return {
+    version: withoutV(asString(node.currentVersion)),
+    latestVersion: withoutV(asString(node.latestVersion)),
+    updateAvailable: asBoolean(node.updateAvailable) ?? false,
+    unsupported: asBoolean(node.showNodeUnsupportedWarning) ?? false,
+  }
+}
+
+function withoutV(version: string | null): string | null {
+  return version?.replace(/^v/, '') ?? null
 }
 
 /** From GET /api/status/homebridge/child-bridges. */

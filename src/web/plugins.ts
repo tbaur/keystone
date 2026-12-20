@@ -9,7 +9,7 @@
 
 import type { ChildBridgeSummary, HomebridgeSummary, PluginSummary } from '../shared/types.ts'
 
-type Versioned = Pick<HomebridgeSummary, 'version' | 'latestVersion' | 'updateAvailable'>
+export type Versioned = Pick<HomebridgeSummary, 'version' | 'latestVersion' | 'updateAvailable'>
 
 /** Only an update with a known target counts, so the highlight always comes with the version to update to. */
 export function hasUpdate(item: Versioned): boolean {

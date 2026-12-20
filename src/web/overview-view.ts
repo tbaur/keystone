@@ -5,11 +5,11 @@
  * See LICENSE file for full license text
  */
 
-import type { ChildBridgeSummary, HostStats, InstanceSnapshot, LogCount, Overview, PluginSummary } from '../shared/types.ts'
+import type { ChildBridgeSummary, HostStats, InstanceSnapshot, LogCount, NodeJsSummary, Overview, PluginSummary } from '../shared/types.ts'
 import { h, icon } from './dom.ts'
 import { CORE_PLUGIN, type Filters } from './filters.ts'
 import { formatAgo, formatDuration, formatMbps, plural } from './format.ts'
-import { formatPluginVersion, formatVersion, hasPluginUpdate, hasUpdate, pluginsOutsideBridges } from './plugins.ts'
+import { formatPluginVersion, formatVersion, hasPluginUpdate, hasUpdate, pluginsOutsideBridges, type Versioned } from './plugins.ts'
 
 type Tone = 'ok' | 'warn' | 'err' | 'muted'
 
@@ -106,21 +106,33 @@ function runState(instance: InstanceSnapshot): [Tone, string] {
   return instance.homebridge.status === 'ok' ? ['ok', 'Running'] : ['muted', 'Unknown']
 }
 
+/**
+ * The Homebridge version, the Node.js version and the accessory count, each on
+ * its own line. Two versions with update arrows do not fit on one line of the
+ * narrowest card, and a line that wraps is harder to read.
+ */
 function subtitle(instance: InstanceSnapshot): HTMLElement | null {
-  const hb = instance.homebridge
-  if (!hb) {
+  if (!instance.homebridge) {
     return null
   }
-  const isUpdate = hasUpdate(hb)
-  const version = (hb.version || isUpdate) && h('span', isUpdate ? { class: 'update', title: 'Update available' } : {}, `Homebridge ${formatVersion(hb)}`)
-  const parts = [
-    version,
-    instance.accessories && h('span', {}, plural(instance.accessories.total, 'accessory', 'accessories')),
-  ].filter((part) => part instanceof HTMLElement)
-  if (parts.length === 0) {
+  const lines = [
+    versionLine('Homebridge', instance.homebridge),
+    versionLine('Node.js', instance.nodeJs),
+    instance.accessories ? h('p', {}, plural(instance.accessories.total, 'accessory', 'accessories')) : null,
+  ].filter((line) => line !== null)
+  return lines.length > 0 ? h('div', { class: 'card-sub' }, ...lines) : null
+}
+
+/** "Homebridge 1.11.0", or "Homebridge 1.11.0 → 1.11.1" marked as an update. Null while neither version is known. */
+function versionLine(label: string, item: Versioned | null): HTMLElement | null {
+  if (!item) {
     return null
   }
-  return h('p', { class: 'card-sub' }, ...parts.flatMap((part, index) => index === 0 ? [part] : [' · ', part]))
+  const isUpdate = hasUpdate(item)
+  if (item.version === null && !isUpdate) {
+    return null
+  }
+  return h('p', isUpdate ? { class: 'update', title: 'Update available' } : {}, `${label} ${formatVersion(item)}`)
 }
 
 /**
@@ -192,11 +204,21 @@ function bridgeState(bridge: ChildBridgeSummary): [Tone, string] {
 
 function attention(instance: InstanceSnapshot, counts: readonly LogCount[], handlers: OverviewHandlers): HTMLElement | null {
   const items = [
+    ...unsupportedNodeJs(instance.nodeJs),
     ...logItems(instance.name, counts, handlers),
     ...(instance.accessories?.lowBattery ?? []).map((battery) => item('battery', 'warn',
       `${battery.name} battery ${battery.level === null ? 'low' : `${battery.level}%`}`)),
   ]
   return items.length > 0 ? h('div', { class: 'section' }, h('h3', {}, 'Investigate'), h('ul', { class: 'attention' }, ...items)) : null
+}
+
+/** Homebridge UI warns when it does not support the major version of Node.js that runs Homebridge, and so does the card. */
+function unsupportedNodeJs(nodeJs: NodeJsSummary | null): HTMLElement[] {
+  if (!nodeJs?.unsupported) {
+    return []
+  }
+  const major = nodeJs.version?.split('.')[0]
+  return [item('alert', 'warn', major ? `Node.js ${major} is not supported` : 'This Node.js version is not supported')]
 }
 
 function logItems(name: string, counts: readonly LogCount[], handlers: OverviewHandlers): HTMLElement[] {

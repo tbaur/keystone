@@ -238,9 +238,11 @@ describe('dashboard HTTP', () => {
     const overview = await waitForOverview(request, cookie, (o) => o.instances[0]?.accessories !== null && o.instances[0]?.plugins.length !== 0)
     const text = JSON.stringify(overview)
     assert.ok(!text.includes(FAKE_PIN) && !text.includes(FAKE_SETUP_URI) && !text.includes('02:00:00:00:00:01'))
+    assert.ok(!text.includes('/home/user'), 'install paths stay on the server')
     const instance = overview.instances[0]!
     assert.equal(instance.api.state, 'connected')
     assert.equal(instance.homebridge?.version, '1.11.0')
+    assert.deepEqual(instance.nodeJs, { version: '24.1.0', latestVersion: '24.2.0', updateAvailable: true, unsupported: false })
     assert.deepEqual(instance.childBridges.map((b) => [b.name, b.status]), [['Camera Bridge', 'down'], ['Sensor Bridge', 'ok']])
     assert.equal(instance.accessories?.total, 3)
     assert.deepEqual(instance.accessories.lowBattery, [{ name: 'Front Door Sensor', level: 12 }])

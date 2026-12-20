@@ -19,6 +19,7 @@ const SNAPSHOT: InstanceSnapshot = {
   name: 'example-1', uiUrl: 'https://example-1.example.com',
   api: { state: 'connected', since: 1, error: null }, logs: { state: 'unreachable', since: 2, error: 'no log data' },
   homebridge: { status: 'ok', bridgeName: 'Example Bridge', version: '1.11.0', latestVersion: null, updateAvailable: false },
+  nodeJs: { version: '24.1.0', latestVersion: '24.2.0', updateAvailable: true, unsupported: false },
   childBridges: [{ name: 'Sensor Bridge', plugin: 'homebridge-example', status: 'down', manuallyStopped: false }],
   plugins: [{ name: 'homebridge-example', displayName: 'Example', version: '1.0.0', latestVersion: '1.1.0', updateAvailable: true, disabled: false }],
   pluginsError: null, accessories: { total: 2, lowBattery: [{ name: 'Sensor', level: 9 }] }, accessoriesError: null,
@@ -43,6 +44,9 @@ describe('reading the server\'s JSON', () => {
     assert.throws(() => readOverview({ instances: 'none', logCounts: [], store: 'ok' }), new ShapeError('overview.instances is not a list'))
     const wrongState = { instances: [{ ...SNAPSHOT, api: { ...SNAPSHOT.api, state: 'asleep' } }], logCounts: [], store: 'ok' }
     assert.throws(() => readOverview(wrongState), /overview\.instances\[0\]\.api\.state is not one of/)
+    const nodeJs = { version: '24.1.0', latestVersion: null, updateAvailable: false, unsupported: 'no' }
+    const wrongNodeJs = { instances: [{ ...SNAPSHOT, nodeJs }], logCounts: [], store: 'ok' }
+    assert.throws(() => readOverview(wrongNodeJs), new ShapeError('overview.instances[0].nodeJs.unsupported is not true or false'))
     assert.throws(() => readLogPage({ lines: [{ id: '1' }], hasMore: false, latestId: 1 }), new ShapeError('page.lines[0].id is not a number'))
   })
 })
