@@ -32,8 +32,14 @@ export function formatPluginVersion(plugin: PluginSummary): string {
   return plugin.disabled ? 'disabled' : formatVersion(plugin)
 }
 
-/** The plugins that no child bridge runs. Those that one does show their version on the bridge's row instead. */
+/** Homebridge UI's own package. The card lists it under Platform, with Homebridge and Node.js, not with the plugins. */
+export const HOMEBRIDGE_UI = 'homebridge-config-ui-x'
+
+/**
+ * The plugins that no child bridge runs, other than Homebridge UI. Those that
+ * a child bridge runs show their version on the bridge's row instead.
+ */
 export function pluginsOutsideBridges(installed: readonly PluginSummary[], childBridges: readonly ChildBridgeSummary[]): PluginSummary[] {
   const bridged = new Set(childBridges.map((bridge) => bridge.plugin))
-  return installed.filter((plugin) => !bridged.has(plugin.name))
+  return installed.filter((plugin) => plugin.name !== HOMEBRIDGE_UI && !bridged.has(plugin.name))
 }

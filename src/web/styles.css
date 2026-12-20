@@ -279,8 +279,6 @@ kbd {
 }
 
 .card-sub { margin: -6px 0 0; color: var(--muted); font-size: 13.5px; }
-.card-sub p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-sub .update { color: var(--accent); }
 
 .pill {
   font-size: 13px; font-weight: 600;
@@ -310,18 +308,18 @@ kbd {
 }
 .section .count { padding-right: var(--column-inset); text-transform: none; letter-spacing: 0; font-weight: 500; }
 
-.bridges, .plugins, .attention { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.bridges, .platform, .plugins, .attention { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 
 .bridges li { display: flex; align-items: center; gap: 8px; font-size: 14px; min-width: 0; }
 .bridges .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bridges .state { margin-left: auto; font-size: 13px; }
 .bridges .state:last-child { padding-right: var(--column-inset); }
 
-.plugins li { display: flex; align-items: baseline; gap: 8px; font-size: 14px; min-width: 0; }
-.plugins .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bridges .version, .plugins .version { margin-left: auto; padding-right: var(--column-inset); flex: none; color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; }
+.platform li, .plugins li { display: flex; align-items: baseline; gap: 8px; font-size: 14px; min-width: 0; }
+.platform .name, .plugins .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bridges .version, .platform .version, .plugins .version { margin-left: auto; padding-right: var(--column-inset); flex: none; color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; }
 .bridges .state ~ .version { margin-left: 0; }
-.bridges .version.update, .plugins .version.update { color: var(--accent); }
+.bridges .version.update, .platform .version.update, .plugins .version.update { color: var(--accent); }
 .plugins li.disabled .name { color: var(--faint); }
 
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--faint); }
