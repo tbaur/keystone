@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/tbaur/keystone/compare/v1.1.2...v1.2.0) (2026-12-20)
+
+
+### Features
+
+* show the Node.js version and its updates on each card ([2feba2f](https://github.com/tbaur/keystone/commit/2feba2f29f838c5c92cb00de44e2a41afa312e2a))
+
 ## [1.1.2](https://github.com/tbaur/keystone/compare/v1.1.1...v1.1.2) (2026-12-09)
 
 
