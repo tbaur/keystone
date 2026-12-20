@@ -179,10 +179,10 @@ describe('pluginsOutsideBridges', () => {
   const plugin = (name: string) => ({ name, displayName: name, version: '1.0.0', latestVersion: '1.0.0', updateAvailable: false, disabled: false })
   const bridge = (name: string, pluginName: string | null) => ({ name, plugin: pluginName, status: 'ok' as const, manuallyStopped: false })
 
-  it('leaves out the plugins that a child bridge runs, since their rows show the version', () => {
+  it('leaves out Homebridge UI, and the plugins that a child bridge runs, since their rows show the version', () => {
     const installed = [plugin('homebridge-config-ui-x'), plugin('homebridge-example-lights'), plugin('homebridge-example-lock')]
     const childBridges = [bridge('Lock Bridge', 'homebridge-example-lock'), bridge('Second Lock Bridge', 'homebridge-example-lock'), bridge('Unknown', null)]
-    assert.deepEqual(pluginsOutsideBridges(installed, childBridges).map((p) => p.name), ['homebridge-config-ui-x', 'homebridge-example-lights'])
+    assert.deepEqual(pluginsOutsideBridges(installed, childBridges).map((p) => p.name), ['homebridge-example-lights'])
   })
 })
 

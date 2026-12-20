@@ -9,7 +9,7 @@ import type { ChildBridgeSummary, HostStats, InstanceSnapshot, LogCount, NodeJsS
 import { h, icon } from './dom.ts'
 import { CORE_PLUGIN, type Filters } from './filters.ts'
 import { formatAgo, formatDuration, formatMbps, plural } from './format.ts'
-import { formatPluginVersion, formatVersion, hasPluginUpdate, hasUpdate, pluginsOutsideBridges, type Versioned } from './plugins.ts'
+import { HOMEBRIDGE_UI, formatPluginVersion, formatVersion, hasPluginUpdate, hasUpdate, pluginsOutsideBridges, type Versioned } from './plugins.ts'
 
 type Tone = 'ok' | 'warn' | 'err' | 'muted'
 
@@ -91,6 +91,7 @@ function card(instance: InstanceSnapshot, counts: readonly LogCount[], handlers:
       h('span', { class: `pill ${tone}` }, label)),
     subtitle(instance),
     connectionNotice(instance, now),
+    platform(instance),
     bridges(instance.childBridges, instance.plugins),
     plugins(instance.plugins, instance.childBridges),
     attention(instance, counts, handlers),
@@ -106,33 +107,31 @@ function runState(instance: InstanceSnapshot): [Tone, string] {
   return instance.homebridge.status === 'ok' ? ['ok', 'Running'] : ['muted', 'Unknown']
 }
 
-/**
- * The Homebridge version, the Node.js version and the accessory count, each on
- * its own line. Two versions with update arrows do not fit on one line of the
- * narrowest card, and a line that wraps is harder to read.
- */
+/** The accessory count, while Homebridge shares its accessories. */
 function subtitle(instance: InstanceSnapshot): HTMLElement | null {
-  if (!instance.homebridge) {
-    return null
-  }
-  const lines = [
-    versionLine('Homebridge', instance.homebridge),
-    versionLine('Node.js', instance.nodeJs),
-    instance.accessories ? h('p', {}, plural(instance.accessories.total, 'accessory', 'accessories')) : null,
-  ].filter((line) => line !== null)
-  return lines.length > 0 ? h('div', { class: 'card-sub' }, ...lines) : null
+  return instance.accessories ? h('p', { class: 'card-sub' }, plural(instance.accessories.total, 'accessory', 'accessories')) : null
 }
 
-/** "Homebridge 1.11.0", or "Homebridge 1.11.0 → 1.11.1" marked as an update. Null while neither version is known. */
-function versionLine(label: string, item: Versioned | null): HTMLElement | null {
-  if (!item) {
+/**
+ * Homebridge, Homebridge UI and Node.js, in rows like the plugins: the name on
+ * the left and the version in the right column, so an update never wraps.
+ */
+function platform(instance: InstanceSnapshot): HTMLElement | null {
+  const ui = instance.plugins.find((plugin) => plugin.name === HOMEBRIDGE_UI)
+  const rows = [
+    platformRow('Homebridge', instance.homebridge),
+    ui ? h('li', {}, h('span', { class: 'name', title: ui.name }, ui.displayName), version(ui)) : null,
+    platformRow('Node.js', instance.nodeJs),
+  ].filter((row) => row !== null)
+  return rows.length > 0 ? h('div', { class: 'section' }, h('h3', {}, 'Platform'), h('ul', { class: 'platform' }, ...rows)) : null
+}
+
+/** Null while neither the installed version nor an update is known. */
+function platformRow(name: string, item: Versioned | null): HTMLElement | null {
+  if (!item || (item.version === null && !hasUpdate(item))) {
     return null
   }
-  const isUpdate = hasUpdate(item)
-  if (item.version === null && !isUpdate) {
-    return null
-  }
-  return h('p', isUpdate ? { class: 'update', title: 'Update available' } : {}, `${label} ${formatVersion(item)}`)
+  return h('li', {}, h('span', { class: 'name' }, name), versionCell(formatVersion(item), hasUpdate(item)))
 }
 
 /**
@@ -182,7 +181,7 @@ function plugins(installed: readonly PluginSummary[], childBridges: readonly Chi
   if (list.length === 0) {
     return null
   }
-  const heading = list.length === installed.length ? 'Plugins' : 'Other plugins'
+  const heading = list.length === installed.filter((plugin) => plugin.name !== HOMEBRIDGE_UI).length ? 'Plugins' : 'Other plugins'
   return h('div', { class: 'section' },
     h('h3', {}, heading, h('span', { class: 'count' }, `${list.length} installed`)),
     h('ul', { class: 'plugins' }, ...list.map((plugin) => h('li', { class: plugin.disabled ? 'disabled' : null },
@@ -191,8 +190,11 @@ function plugins(installed: readonly PluginSummary[], childBridges: readonly Chi
 }
 
 function version(plugin: PluginSummary): HTMLElement {
-  const isUpdate = hasPluginUpdate(plugin)
-  return h('span', { class: isUpdate ? 'version update' : 'version', title: isUpdate ? 'Update available' : null }, formatPluginVersion(plugin))
+  return versionCell(formatPluginVersion(plugin), hasPluginUpdate(plugin))
+}
+
+function versionCell(text: string, isUpdate: boolean): HTMLElement {
+  return h('span', { class: isUpdate ? 'version update' : 'version', title: isUpdate ? 'Update available' : null }, text)
 }
 
 function bridgeState(bridge: ChildBridgeSummary): [Tone, string] {

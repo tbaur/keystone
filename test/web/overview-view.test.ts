@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import type { InstanceSnapshot, NodeJsSummary, Overview } from '../../src/shared/types.ts'
+import type { InstanceSnapshot, NodeJsSummary, Overview, PluginSummary } from '../../src/shared/types.ts'
 import { CORE_PLUGIN, type Filters } from '../../src/web/filters.ts'
 import { renderInstances } from '../../src/web/overview-view.ts'
 import { FakeBrowser, FakeElement } from './fake-dom.ts'
@@ -30,9 +30,15 @@ function nodeJs(overrides: Partial<NodeJsSummary>): NodeJsSummary {
   return { version: '24.1.0', latestVersion: '24.1.0', updateAvailable: false, unsupported: false, ...overrides }
 }
 
-/** The text of each line under the card's name. */
-function subtitleLines(card: FakeElement): string[] {
-  return (card.findAll('card-sub')[0]?.children ?? []).map((line) => line.textContent)
+function plugin(name: string, displayName: string, version: string): PluginSummary {
+  return { name, displayName, version, latestVersion: version, updateAvailable: false, disabled: false }
+}
+
+const UI = plugin('homebridge-config-ui-x', 'Homebridge UI', '5.29.0')
+
+/** Each row under Platform, as its name and its version. */
+function platformRows(card: FakeElement): string[][] {
+  return (card.findAll('platform')[0]?.children ?? []).map((row) => row.children.map((cell) => cell.textContent))
 }
 
 function overview(instance: InstanceSnapshot, logCounts: Overview['logCounts'] = []): Overview {
@@ -64,27 +70,39 @@ describe('instance cards', () => {
     assert.equal(notice?.textContent, 'Log stream: no log data (5 min ago); retrying')
   })
 
-  it('shows the Homebridge version, the Node.js version and the accessories, each on its own line', () => {
-    const card = render(new FakeElement('div'), overview(snapshot({ name: 'example-versions', accessories: { total: 118, lowBattery: [] } })))
-    assert.deepEqual(subtitleLines(card), ['Homebridge 1.11.0', 'Node.js 24.1.0', '118 accessories'])
+  it('lists Homebridge, Homebridge UI and Node.js under Platform, and the other plugins under Plugins', () => {
+    const plugins = [UI, plugin('homebridge-example', 'Example', '2.0.0')]
+    const card = render(new FakeElement('div'), overview(snapshot({ name: 'example-platform', plugins, accessories: { total: 118, lowBattery: [] } })))
+    assert.deepEqual(platformRows(card), [['Homebridge', '1.11.0'], ['Homebridge UI', '5.29.0'], ['Node.js', '24.1.0']])
+    const list = card.findAll('plugins')[0]
+    assert.ok(list?.parent)
+    assert.deepEqual(list.children.map((row) => row.children[0]?.textContent), ['Example'])
+    assert.equal(list.parent.children[0]?.nodes[0]?.textContent, 'Plugins', 'no child bridge runs a plugin, so the list is not "Other plugins"')
+    assert.equal(card.findAll('card-sub')[0]?.textContent, '118 accessories')
   })
 
-  it('marks a Node.js update with the version to update to', () => {
+  it('shows no Plugins section when Homebridge UI is the only plugin outside the child bridges', () => {
+    const card = render(new FakeElement('div'), overview(snapshot({ name: 'example-ui-only', plugins: [UI] })))
+    assert.equal(card.findAll('plugins').length, 0)
+    assert.deepEqual(platformRows(card)[1], ['Homebridge UI', '5.29.0'])
+  })
+
+  it('marks a Node.js update in the version column, with the version to update to', () => {
     const card = render(new FakeElement('div'), overview(snapshot({ name: 'example-node-update', nodeJs: nodeJs({ latestVersion: '24.2.0', updateAvailable: true }) })))
     const updates = card.findAll('update')
-    assert.deepEqual(updates.map((update) => update.textContent), ['Node.js 24.1.0 → 24.2.0'])
+    assert.deepEqual(updates.map((update) => update.textContent), ['24.1.0 → 24.2.0'])
     assert.equal(updates[0]?.getAttribute('title'), 'Update available')
   })
 
   it('leaves Node.js out until Homebridge UI has reported it', () => {
     const card = render(new FakeElement('div'), overview(snapshot({ name: 'example-node-unknown', nodeJs: null })))
-    assert.deepEqual(subtitleLines(card), ['Homebridge 1.11.0'])
+    assert.deepEqual(platformRows(card), [['Homebridge', '1.11.0']])
   })
 
-  it('shows the accessories without version lines while no version is known', () => {
+  it('leaves Platform out while no version is known', () => {
     const homebridge = { status: 'ok' as const, bridgeName: null, version: null, latestVersion: null, updateAvailable: false }
-    const card = render(new FakeElement('div'), overview(snapshot({ name: 'example-no-versions', homebridge, nodeJs: null, accessories: { total: 1, lowBattery: [] } })))
-    assert.deepEqual(subtitleLines(card), ['1 accessory'])
+    const card = render(new FakeElement('div'), overview(snapshot({ name: 'example-no-versions', homebridge, nodeJs: null })))
+    assert.equal(card.findAll('platform').length, 0)
   })
 
   it('warns under Investigate when Homebridge UI does not support the Node.js version', () => {
