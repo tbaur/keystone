@@ -20,6 +20,7 @@ const RESPONSES: Record<string, unknown> = {
   '/status/uptime': { time: { uptime: 60 } },
   '/status/network': { net: { rx_sec: 1, tx_sec: 2 } },
   '/status/homebridge-version': { installedVersion: '1.11.0' },
+  '/status/nodejs': { currentVersion: 'v24.1.0', latestVersion: 'v24.1.0', updateAvailable: false },
   '/plugins': [{ name: 'homebridge-example', displayName: 'Example' }],
   '/accessories': [{ uniqueId: 'a1', aid: 2, serviceName: 'Sensor', values: {} }],
 }
@@ -39,8 +40,12 @@ function fakeApi(): { api: HomebridgeApi, failures: Map<string, Error>, calls: M
   return { api: api as unknown as HomebridgeApi, failures, calls }
 }
 
-function setup(t: { after: (fn: () => void) => void }) {
+/** A monitor that polls every few ms. `failing` paths fail from the first poll on. */
+function setup(t: { after: (fn: () => void) => void }, failing: Record<string, Error> = {}) {
   const { api, failures, calls } = fakeApi()
+  for (const [path, error] of Object.entries(failing)) {
+    failures.set(path, error)
+  }
   const logger = memoryLogger()
   const monitor = new InstanceMonitor({
     config: { name: 'example-1', apiUrl: 'http://127.0.0.1:8581', uiUrl: 'https://host.test', username: 'example', password: 'test-password' },
@@ -49,12 +54,13 @@ function setup(t: { after: (fn: () => void) => void }) {
   t.after(() => monitor.stop())
   monitor.start()
   const count = (msg: string): number => logger.records.filter((record) => record.msg === msg).length
+  const levels = (msg: string): Set<unknown> => new Set(logger.records.filter((record) => record.msg === msg).map((record) => record.level))
   /** Wait until `path` has been polled three more times, so a repeated warning would have shown up. */
   const morePolls = async (path: string): Promise<void> => {
     const seen = calls.get(path) ?? 0
     await waitFor(() => (calls.get(path) ?? 0) >= seen + 3)
   }
-  return { monitor, failures, count, morePolls }
+  return { monitor, failures, count, levels, morePolls }
 }
 
 describe('InstanceMonitor', () => {
@@ -69,6 +75,26 @@ describe('InstanceMonitor', () => {
     failures.delete('/plugins')
     await waitFor(() => monitor.snapshot().pluginsError === null)
     assert.equal(count('plugins poll recovered'), 1)
+  })
+
+  it('keeps the last Node.js version when Homebridge UI cannot check it, and the plugin poll still succeeds', async (t) => {
+    const { monitor, failures, levels, morePolls } = setup(t)
+    await waitFor(() => monitor.snapshot().nodeJs !== null)
+    failures.set('/status/nodejs', new HomebridgeApiError('unreachable', 'no answer within 10000 ms'))
+    await morePolls('/status/nodejs')
+    const snapshot = monitor.snapshot()
+    assert.deepEqual(snapshot.nodeJs, { version: '24.1.0', latestVersion: '24.1.0', updateAvailable: false, unsupported: false })
+    assert.equal(snapshot.pluginsError, null)
+    assert.deepEqual(levels('Node.js version unavailable'), new Set(['debug']))
+  })
+
+  it('reads the plugins without a Node.js version when Homebridge UI never gives one', async (t) => {
+    const { monitor, morePolls } = setup(t, { '/status/nodejs': new HomebridgeApiError('unreachable', 'no answer within 10000 ms') })
+    await morePolls('/plugins')
+    const snapshot = monitor.snapshot()
+    assert.equal(snapshot.plugins.length, 1)
+    assert.equal(snapshot.nodeJs, null)
+    assert.equal(snapshot.pluginsError, null)
   })
 
   it('treats a 400 from the accessories as "not shared", says so once, and shows no error', async (t) => {

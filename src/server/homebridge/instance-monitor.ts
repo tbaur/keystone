@@ -6,13 +6,13 @@
  */
 
 import type {
-  AccessorySummary, ChildBridgeSummary, Connection, ConnectionState, HostStats, InstanceSnapshot, PluginSummary,
+  AccessorySummary, ChildBridgeSummary, Connection, ConnectionState, HostStats, InstanceSnapshot, NodeJsSummary, PluginSummary,
 } from '../../shared/types.ts'
 import type { InstanceConfig } from '../config.ts'
 import type { Logger } from '../logger.ts'
 import { HomebridgeApiError, type HomebridgeApi } from './api-client.ts'
 import {
-  UNKNOWN_VERSION, mapAccessories, mapChildBridges, mapHomebridgeStatus, mapHomebridgeVersion, mapHost, mapPlugins,
+  UNKNOWN_VERSION, mapAccessories, mapChildBridges, mapHomebridgeStatus, mapHomebridgeVersion, mapHost, mapNodeJsVersion, mapPlugins,
   type HomebridgeStatus, type HomebridgeVersion,
 } from './mappers.ts'
 import { Poller } from './poller.ts'
@@ -48,6 +48,7 @@ export class InstanceMonitor {
   private logs: Connection = connection('connecting')
   private status: HomebridgeStatus | null = null
   private version: HomebridgeVersion = UNKNOWN_VERSION
+  private nodeJs: NodeJsSummary | null = null
   private childBridges: ChildBridgeSummary[] = []
   private plugins: PluginSummary[] = []
   private accessories: AccessorySummary | null = null
@@ -94,6 +95,7 @@ export class InstanceMonitor {
       api: this.api,
       logs: this.logs,
       homebridge: this.status ? { ...this.status, ...this.version } : null,
+      nodeJs: this.nodeJs,
       childBridges: this.childBridges,
       plugins: this.plugins,
       pluginsError: this.sideErrors.plugins,
@@ -127,9 +129,22 @@ export class InstanceMonitor {
   }
 
   private async pollPlugins(): Promise<void> {
-    const [plugins, version] = await Promise.all([this.options.api.get('/plugins'), this.options.api.get('/status/homebridge-version')])
+    const api = this.options.api
+    const [plugins, version, nodeJs] = await Promise.all([
+      api.get('/plugins'),
+      api.get('/status/homebridge-version'),
+      // Optional: Homebridge UI asks nodejs.org for this answer, and a failure there must not fail the plugin poll.
+      // A JSON answer is never undefined, so undefined means "keep the last version".
+      api.get('/status/nodejs').catch((error: unknown) => {
+        this.options.logger.debug('Node.js version unavailable', { error })
+        return undefined
+      }),
+    ])
     this.plugins = mapPlugins(plugins)
     this.version = mapHomebridgeVersion(version)
+    if (nodeJs !== undefined) {
+      this.nodeJs = mapNodeJsVersion(nodeJs)
+    }
     this.sideRecovered('plugins')
     this.changed()
   }

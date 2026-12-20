@@ -279,7 +279,7 @@ kbd {
 }
 
 .card-sub { margin: -6px 0 0; color: var(--muted); font-size: 13.5px; }
-.card-sub span { white-space: nowrap; }
+.card-sub p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-sub .update { color: var(--accent); }
 
 .pill {

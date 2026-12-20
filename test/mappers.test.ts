@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
-  mapAccessories, mapChildBridges, mapHomebridgeStatus, mapHost, mapPlugins,
+  mapAccessories, mapChildBridges, mapHomebridgeStatus, mapHost, mapNodeJsVersion, mapPlugins,
 } from '../src/server/homebridge/mappers.ts'
 import { FAKE_PIN, FAKE_SETUP_URI } from './helpers/fake-homebridge.ts'
 
@@ -65,6 +65,22 @@ describe('mappers', () => {
   it('keeps the installed and the latest version of a plugin', () => {
     const [plugin] = mapPlugins([{ name: 'homebridge-example', installedVersion: '2.0.0', latestVersion: '2.1.0', updateAvailable: true }])
     assert.deepEqual([plugin?.version, plugin?.latestVersion, plugin?.updateAvailable], ['2.0.0', '2.1.0', true])
+  })
+
+  it('reads the Node.js version without its "v" and keeps the install path out', () => {
+    const nodeJs = mapNodeJsVersion({
+      currentVersion: 'v24.1.0', latestVersion: 'v24.2.0', updateAvailable: true, showNodeUnsupportedWarning: false,
+      installPath: '/home/user/.local/bin', npmVersion: 'v11.0.0', architecture: 'arm64', supportsNodeJs24: true,
+    })
+    assert.deepEqual(nodeJs, { version: '24.1.0', latestVersion: '24.2.0', updateAvailable: true, unsupported: false })
+  })
+
+  it('reads an unsupported Node.js, and survives missing or odd fields', () => {
+    assert.equal(mapNodeJsVersion({ currentVersion: 'v18.20.4', showNodeUnsupportedWarning: true }).unsupported, true)
+    assert.deepEqual(mapNodeJsVersion(null), { version: null, latestVersion: null, updateAvailable: false, unsupported: false })
+    assert.deepEqual(mapNodeJsVersion({ currentVersion: 24, latestVersion: '24.2.0', updateAvailable: 'yes' }), {
+      version: null, latestVersion: '24.2.0', updateAvailable: false, unsupported: false,
+    })
   })
 
   it('rounds CPU load and reads memory, uptime and network rates', () => {
