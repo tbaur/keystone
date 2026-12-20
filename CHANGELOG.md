@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/tbaur/keystone/compare/v1.2.0...v1.3.0) (2026-12-20)
+
+
+### Features
+
+* group Homebridge, Homebridge UI and Node.js under Platform ([45980de](https://github.com/tbaur/keystone/commit/45980de736db4c80affc805ac189f9788326f089))
+
 ## [1.2.0](https://github.com/tbaur/keystone/compare/v1.1.2...v1.2.0) (2026-12-20)
 
 
