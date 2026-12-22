@@ -235,6 +235,20 @@ function cssRule(css: string, selector: string): Map<string, string> {
   return rule
 }
 
+describe('scroll bars', () => {
+  const css = readFileSync(join(import.meta.dirname, '..', 'src/web/styles.css'), 'utf8')
+
+  it('are thin and have no track, wherever something scrolls', () => {
+    const rule = cssRule(css, '*')
+    assert.equal(rule.get('scrollbar-width'), 'thin')
+    assert.match(rule.get('scrollbar-color') ?? '', / transparent$/)
+  })
+
+  it('stay hidden in the sidebar', () => {
+    assert.equal(cssRule(css, '.sidebar').get('scrollbar-width'), 'none')
+  })
+})
+
 describe('log panel', () => {
   it('scrolls and bounces only up and down, so a sideways swipe leaves it in place', () => {
     const css = readFileSync(join(import.meta.dirname, '..', 'src/web/styles.css'), 'utf8')

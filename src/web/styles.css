@@ -76,6 +76,12 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* Without this, macOS draws a wide bar on a gray track when the pointer is on it, or all the time if scroll bars are set to always show. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--faint) transparent;
+}
+
 html, body { height: 100%; }
 
 body {
