@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2](https://github.com/tbaur/keystone/compare/v1.3.1...v1.3.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* use a thin scroll bar without a gray track ([#55](https://github.com/tbaur/keystone/issues/55)) ([058b6f5](https://github.com/tbaur/keystone/commit/058b6f52a974d960f5b7b162a997cac4d7a5b4cc))
+
 ## [1.3.1](https://github.com/tbaur/keystone/compare/v1.3.0...v1.3.1) (2026-12-22)
 
 
