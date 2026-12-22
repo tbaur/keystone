@@ -107,6 +107,8 @@ The page loads one page of lines from `GET /api/logs` with the current filters, 
 | `logs` | New lines. The event id is the id of the last line. |
 | `reset` | The browser fell too far behind and should reload the page. |
 
+A reload shows the same picture throughout. As the old page goes away, it leaves its overview and newest log lines in the tab's `sessionStorage` (`reload-handoff.ts`). The new page draws them before its first paint, which waits for the script, and then loads everything from the server as usual. Without such a copy, for example after a sign-in, the page stays hidden until it is filled, or for one second at most. When the stream stops, the page waits half a second before it says so, because the browser also ends the stream when the page goes away.
+
 EventSource reconnects by itself and sends `Last-Event-ID`, so the server sends exactly the lines that the browser missed. A comment goes out regularly to keep proxies from closing the connection. A browser that stops reading is dropped once too much data waits for it. Each stream checks its session again with every keep-alive, and a sign-out ends that session's streams at once. Once the server starts to stop, a browser that reconnects gets `503` and a closed connection, so it cannot hold the shutdown open.
 
 The stream never renews the session, because it cannot send a cookie once it has started. So the page asks for the overview every few hours, which renews the session like any other request, and a display left open keeps working until the session's fixed end.
@@ -130,6 +132,7 @@ Keystone is a read-only window on Homebridge for a few trusted people. The desig
 - **The host name** in each request must be in `allowedHosts`, or a loopback name, when that setting is used. Otherwise a page on another site could point its own name at Keystone's address (DNS rebinding) and, since the browser would then treat it as same-origin, guess passwords from the reader's browser or read `/healthz`. Keystone answers such a request with `421`, and warns at start while `allowedHosts` is not set.
 - **The client address** is the socket address. With `trustProxy` on, a request from loopback may name the real client in `X-Real-IP`, and only a valid IP address is accepted there.
 - **The page** is served with a strict Content Security Policy that allows only same-origin scripts and styles and no framing. `X-Content-Type-Options`, `Referrer-Policy: no-referrer` and HSTS (when `cookieSecure` is on) are also set. Log text is only ever added to the page as text nodes, never as HTML.
+- **Log lines in the browser.** A page leaves its newest lines in the tab's `sessionStorage` when it goes away, so that a reload can show them at once. The next page takes them out, whether or not it uses them, and uses them only within 10 seconds and for the same filters. Signing out, a `401` and the login page remove them. A tab that goes on to another site keeps them until it closes or comes back, and only Keystone can read them.
 - **Health** is public, but only a signed-in user sees the instance names and states. Anyone else gets the overall status.
 - **Errors** go to the server log with a request id. The browser only sees a generic message and that id.
 

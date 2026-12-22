@@ -5,7 +5,7 @@
   Licensed under the Apache License, Version 2.0
   See LICENSE file for full license text
 -->
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-loading>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,7 +15,8 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
-  <script type="module" src="/main.js"></script>
+  <!-- Holds the first paint until main.ts has drawn what the page showed before a reload. -->
+  <script type="module" src="/main.js" blocking="render"></script>
 </head>
 <body class="app">
   <svg class="sprite" aria-hidden="true">

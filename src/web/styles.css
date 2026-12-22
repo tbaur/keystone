@@ -65,6 +65,13 @@
 .c4 { --inst: var(--inst-4); } .c5 { --inst: var(--inst-5); }
 .c6 { --inst: var(--inst-6); } .c7 { --inst: var(--inst-7); }
 
+/* The page is hidden until main.ts has filled it, so it never shows empty and then jumps.
+   After a second it shows in any case. */
+
+:root[data-loading] body { visibility: hidden; animation: show-anyway 0s 1s forwards; }
+
+@keyframes show-anyway { to { visibility: visible; } }
+
 /* Base */
 
 *, *::before, *::after { box-sizing: border-box; }

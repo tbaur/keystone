@@ -6,6 +6,10 @@
  */
 
 import { byId } from './dom.ts'
+import { dropHandoff } from './reload-handoff.ts'
+
+// The session has ended, so nothing of the dashboard may stay in the tab.
+dropHandoff()
 
 const form = byId('login', HTMLFormElement)
 const username = byId('username', HTMLInputElement)
