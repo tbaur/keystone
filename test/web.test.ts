@@ -196,6 +196,21 @@ describe('page footer', () => {
   })
 })
 
+describe('first paint', () => {
+  const root = join(import.meta.dirname, '..')
+
+  it('waits for the script, and the page stays hidden until it is filled or a second has passed', () => {
+    const html = readFileSync(join(root, 'src/web/index.html'), 'utf8')
+    assert.match(html, /<html [^>]*data-loading>/)
+    assert.match(html, /<script type="module" src="\/main\.js" blocking="render"><\/script>/)
+    const css = readFileSync(join(root, 'src/web/styles.css'), 'utf8')
+    const body = cssRule(css, ':root[data-loading] body')
+    assert.equal(body.get('visibility'), 'hidden')
+    assert.equal(body.get('animation'), 'show-anyway 0s 1s forwards')
+    assert.match(css, /@keyframes show-anyway \{ to \{ visibility: visible; \} \}/)
+  })
+})
+
 /** The declarations of the stylesheet's top-level rule for one selector, with `overflow` and `overscroll-behavior` split into their x and y longhands. */
 function cssRule(css: string, selector: string): Map<string, string> {
   const code = css.replace(/\/\*[\s\S]*?\*\//g, '')

@@ -7,9 +7,11 @@
 
 import type { LogLine, LogPage, Overview } from '../shared/types.ts'
 import { toParams, type Filters } from './filters.ts'
+import { dropHandoff } from './reload-handoff.ts'
 import { readLogLines, readLogPage, readOverview } from './validate.ts'
 
-const PAGE_SIZE = 400
+/** The most lines in one page of the log. */
+export const PAGE_SIZE = 400
 const TIMEOUT_MS = 15_000
 
 /** A request the server answered with an error. `status` tells a bad request (400) from a server that is struggling (5xx). */
@@ -32,6 +34,7 @@ export function messageOf(error: unknown): string {
 async function getJson<T>(path: string, read: (value: unknown) => T): Promise<T> {
   const response = await fetch(path, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) })
   if (response.status === 401) {
+    dropHandoff()
     window.location.assign('/login')
     throw new ApiError('signed out', 401)
   }
@@ -58,6 +61,7 @@ export function fetchLogs(filters: Filters, beforeId?: number): Promise<LogPage>
 
 /** End the session and go to the login page, even when the server cannot be reached. */
 export async function signOut(): Promise<void> {
+  dropHandoff()
   try {
     await fetch('/api/logout', { method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS) })
   } catch {

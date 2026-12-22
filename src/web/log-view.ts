@@ -7,6 +7,7 @@
 
 import type { LogLine, LogPage } from '../shared/types.ts'
 import { parseAnsi, stripAnsi } from './ansi.ts'
+import { PAGE_SIZE } from './api.ts'
 import { h } from './dom.ts'
 import { CORE_PLUGIN, matches, type Filters } from './filters.ts'
 import { formatDay, formatFull, formatTime, plural } from './format.ts'
@@ -54,6 +55,9 @@ export class LogView {
   private hasDroppedWaiting = false
   /** The newest line id that the view has: the page's newest at the last reset, or a newer live line. */
   private newestId = 0
+  /** The newest lines that match the filters, in the order they arrived, at most one page of them. */
+  private tail: LogLine[] = []
+  private hasMoreThanTail = false
   /** Where the next older page starts, when the last page said so (a search that read its whole budget). */
   private olderCursor: number | null = null
   /** Live lines that arrived while the reader was scrolled up. */
@@ -117,6 +121,8 @@ export class LogView {
     this.waiting = []
     this.hasDroppedWaiting = false
     this.newestId = page.latestId
+    this.tail = page.lines
+    this.hasMoreThanTail = page.hasMore
     this.olderCursor = page.nextBefore ?? null
     this.generation++
     this.filters = filters
@@ -147,6 +153,11 @@ export class LogView {
   /** The newest line id that the view has, for a live stream to start after. */
   get latestId(): number {
     return this.newestId
+  }
+
+  /** The newest page of the log as this view knows it, wherever the reader has scrolled. */
+  get newestPage(): LogPage {
+    return { lines: this.tail, hasMore: this.hasMoreThanTail, latestId: this.newestId }
   }
 
   /** Hold live lines while a new page loads, so none fall in the gap. */
@@ -182,7 +193,10 @@ export class LogView {
     const fresh = lines.filter((line) => line.id > this.newestId)
     this.newestId = Math.max(this.newestId, ...fresh.map((line) => line.id))
     this.notePlugins(fresh)
-    this.queue.push(...fresh.filter((line) => matches(line, this.filters)))
+    const wanted = fresh.filter((line) => matches(line, this.filters))
+    this.hasMoreThanTail ||= this.tail.length + wanted.length > PAGE_SIZE
+    this.tail = [...this.tail, ...wanted].slice(-PAGE_SIZE)
+    this.queue.push(...wanted)
     // Browsers pause animation frames in background tabs, so a tab left open can
     // queue lines for hours. Keep only what one screen of history would show.
     if (this.queue.length > MAX_ROWS) {

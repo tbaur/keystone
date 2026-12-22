@@ -466,4 +466,16 @@ describe('LogView lines and filters', () => {
     row.findAll('inst')[0]!.click()
     assert.deepEqual(picks, [{ instance: 'example-1' }, { plugin: 'Example' }])
   })
+
+  it('knows the newest page of the log while the reader is scrolled up', () => {
+    const { browser, view } = setup(page(lines(1, 399)), { filters: { ...NO_FILTERS, instances: ['example-1'] } })
+    assert.deepEqual(view.newestPage, page(lines(1, 399)))
+    browser.scroller.scrollBy(-ROW_PX * 50)
+    browser.settle()
+    view.receive([line(400), line(401, { instance: 'example-2' })])
+    browser.settle()
+    assert.deepEqual(view.newestPage, { lines: lines(1, 400), hasMore: false, latestId: 401 })
+    view.receive([line(402)])
+    assert.deepEqual(view.newestPage, { lines: [...lines(2, 400), line(402)], hasMore: true, latestId: 402 })
+  })
 })
