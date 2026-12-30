@@ -67,7 +67,7 @@ Without the second setting, release-please can update its branch but cannot open
 
 - **A pull request is required** before merging. It needs no approving review, because there is one maintainer.
 - **The rules apply to administrators too**, so nobody pushes to `main` directly.
-- **These checks must pass:** `Node 24` and `Node 26` from CI, and `Review` from Dependency Review. They are tied to GitHub Actions, and a branch does not have to be up to date with `main` first. That includes the Release PR, so approve its checks before you merge it.
+- **These checks must pass:** `Node 24` and `Node 26` from CI, and `Review` from Dependency Review. They are tied to GitHub Actions, and a branch has to be up to date with `main` first. That includes the Release PR, so approve its checks before you merge it. When `main` has moved, run `gh pr update-branch <PR>` and wait for the checks again.
 - **Squash merges only**, with the pull request title as the commit subject and an empty body, because release-please reads that subject.
 - **Linear history**, and no force pushes or deletion of `main`.
 
