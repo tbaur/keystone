@@ -27,7 +27,7 @@
     "eslint": "10.17.0",
     "socket.io": "4.8.4",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.76.0"
+    "typescript-eslint": "8.77.0"
   },
   "overrides": {
     "engine.io-client": {
