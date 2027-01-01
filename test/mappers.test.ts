@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
-  mapAccessories, mapChildBridges, mapHomebridgeStatus, mapHost, mapNodeJsVersion, mapPlugins,
+  MAX_ITEMS, MAX_TEXT, mapAccessories, mapChildBridges, mapHomebridgeStatus, mapHost, mapNodeJsVersion, mapPlugins,
 } from '../src/server/homebridge/mappers.ts'
 import { FAKE_PIN, FAKE_SETUP_URI } from './helpers/fake-homebridge.ts'
 
@@ -22,6 +22,17 @@ describe('mappers', () => {
     assert.ok(!text.includes(FAKE_SETUP_URI))
     assert.ok(!text.includes('02:00:00:00:00:01'))
     assert.deepEqual(status, { status: 'ok', bridgeName: 'Example Bridge' })
+  })
+
+  it('cuts long names and long lists, which every browser would get with each overview', () => {
+    const long = 'n'.repeat(MAX_TEXT + 1)
+    const [plugin] = mapPlugins([{ name: long, displayName: long, installedVersion: long, latestVersion: long }])
+    assert.deepEqual([plugin?.name, plugin?.displayName, plugin?.version, plugin?.latestVersion].map((text) => text?.length), Array(4).fill(MAX_TEXT))
+    const many = Array.from({ length: MAX_ITEMS + 1 }, (_, i) => ({ name: `b${i}`, aid: i, serviceName: 'Sensor', values: { StatusLowBattery: 1 } }))
+    assert.equal(mapPlugins(many).length, MAX_ITEMS)
+    assert.equal(mapChildBridges(many).length, MAX_ITEMS)
+    const accessories = mapAccessories(many)
+    assert.deepEqual([accessories.total, accessories.lowBattery.length], [MAX_ITEMS + 1, MAX_ITEMS])
   })
 
   it('counts accessories, not services, and keeps two accessories with the same name apart', () => {

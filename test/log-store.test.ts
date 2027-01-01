@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
 
 import { openDatabase } from '../src/server/store/database.ts'
-import { LogStore, type NewLogLine } from '../src/server/store/log-store.ts'
+import { LogStore, MAX_PAGE_CHARS, type NewLogLine } from '../src/server/store/log-store.ts'
 
 function line(overrides: Partial<NewLogLine> = {}): NewLogLine {
   return {
@@ -133,6 +133,27 @@ describe('LogStore', () => {
     assert.equal(small.page({ search: 'line' }, 3).nextBefore, undefined, 'a full page needs no hint')
   })
 
+  it('ends a page early when its lines are very long, and says where to go on', () => {
+    const long = 'x'.repeat(64 * 1024)
+    store.append(Array.from({ length: 100 }, (_, i) => line({ ts: i, raw: long })))
+    const seen: number[] = []
+    let page = store.page({}, 1000)
+    assert.equal(page.lines.length, MAX_PAGE_CHARS / long.length)
+    assert.equal(page.nextBefore, page.lines[0]?.id)
+    seen.unshift(...page.lines.map((l) => l.id))
+    page = store.page({}, 1000, page.nextBefore)
+    seen.unshift(...page.lines.map((l) => l.id))
+    assert.deepEqual(seen, Array.from({ length: 100 }, (_, i) => i + 1), 'no line is skipped or sent twice')
+    assert.deepEqual([page.hasMore, page.nextBefore], [false, undefined])
+  })
+
+  it('measures what a returning stream missed without reading more lines than asked', () => {
+    store.append([line({ raw: 'abc' }), line({ raw: 'é' }), line({ raw: 'abcd' })])
+    assert.deepEqual(store.sizeAfter(1, 10), { lines: 2, bytes: 6 })
+    assert.deepEqual(store.sizeAfter(0, 2), { lines: 2, bytes: 5 })
+    assert.deepEqual(store.sizeAfter(3, 10), { lines: 0, bytes: 0 })
+  })
+
   it('returns the lines after an id, for a stream that reconnects', () => {
     const stored = store.append([line(), line(), line()])
     assert.deepEqual(store.after(stored[0]!.id, 10).map((l) => l.id), [stored[1]!.id, stored[2]!.id])
@@ -156,6 +177,13 @@ describe('LogStore', () => {
       { instance: 'example-1', plugin: 'Example', level: 'error', count: 2 },
       { instance: 'example-1', plugin: null, level: 'warn', count: 1 },
     ])
+  })
+
+  it('lists only the plugins with the most errors when there are very many', () => {
+    store.append([...Array.from({ length: 1001 }, (_, i) => line({ level: 'error', plugin: `p${i}` })), line({ level: 'error', plugin: 'p1000' })])
+    const counts = store.counts(0)
+    assert.equal(counts.length, 1000)
+    assert.deepEqual([counts[0]?.plugin, counts[0]?.count], ['p1000', 2])
   })
 
   it('prunes by arrival time, then by count, a batch at a time', () => {

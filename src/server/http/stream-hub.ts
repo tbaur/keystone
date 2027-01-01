@@ -19,8 +19,9 @@ export interface HubOptions {
   overviewDebounceMs?: number
 }
 
-/** A client that reconnects further behind than this reloads instead of replaying. */
+/** A client that reconnects further behind than this, in lines or in text, reloads instead of replaying. */
 const MAX_RESUME = 5000
+const MAX_RESUME_BYTES = 4 * 1024 * 1024
 const RESUME_CHUNK = 500
 /** A client whose unsent data passes this is too slow; it is dropped and reconnects. */
 const MAX_BUFFERED_BYTES = 4 * 1024 * 1024
@@ -127,11 +128,12 @@ export class StreamHub {
   }
 
   private resume(res: ServerResponse, afterId: number): void {
-    const missed = this.options.store.after(afterId, MAX_RESUME + 1)
-    if (missed.length > MAX_RESUME) {
+    const size = this.options.store.sizeAfter(afterId, MAX_RESUME + 1)
+    if (size.lines > MAX_RESUME || size.bytes > MAX_RESUME_BYTES) {
       res.write(event('reset', { reason: 'too far behind' }))
       return
     }
+    const missed = this.options.store.after(afterId, MAX_RESUME)
     for (let start = 0; start < missed.length; start += RESUME_CHUNK) {
       const chunk = missed.slice(start, start + RESUME_CHUNK)
       res.write(event('logs', chunk, chunk.at(-1)?.id))

@@ -58,6 +58,20 @@ describe('LogPipeline', () => {
     assert.equal(logger.records.find((record) => record.level === 'warn')?.dropped, 2)
   })
 
+  it('drops lines past the text limit, and has room again after a write', () => {
+    const { store, written } = fakeStore()
+    const logger = memoryLogger()
+    const pipeline = new LogPipeline({ store, logger, onStored: () => undefined, flushMs: 10_000 })
+    const long = 'x'.repeat(64 * 1024)
+    pipeline.push(Array.from({ length: 130 }, () => line(long)))
+    pipeline.flush()
+    assert.equal(written.length, 128, '8 MiB of text')
+    assert.equal(logger.records.find((record) => record.level === 'warn')?.dropped, 2)
+    pipeline.push([line(long)])
+    pipeline.flush()
+    assert.equal(written.length, 129)
+  })
+
   it('reports a failing store once a minute with the lines lost, then its recovery', () => {
     const { store, failing } = fakeStore()
     const logger = memoryLogger()

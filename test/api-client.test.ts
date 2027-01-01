@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { AUTH_RETRY_MS, HomebridgeApi, HomebridgeApiError } from '../src/server/homebridge/api-client.ts'
+import { AUTH_RETRY_MS, HomebridgeApi, HomebridgeApiError, MAX_ANSWER_BYTES } from '../src/server/homebridge/api-client.ts'
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>
 
@@ -87,6 +87,28 @@ describe('HomebridgeApi', () => {
         return true
       })
     }
+  })
+
+  it('stops reading an answer that is too large, and takes one just within the limit', async () => {
+    const MIB = 1024 * 1024
+    const body: { sent: number, isCancelled: boolean } = { sent: 0, isCancelled: false }
+    const endless = new Response(new ReadableStream({
+      pull(controller) {
+        body.sent += MIB
+        controller.enqueue(new Uint8Array(MIB).fill(0x20))
+      },
+      cancel() {
+        body.isCancelled = true
+      },
+    }))
+    const answers = [endless, new Response(`"${'a'.repeat(MAX_ANSWER_BYTES - 2)}"`)]
+    const { fetch } = fakeFetch((url) => (url.endsWith('/auth/login') ? loginOk('t1') : answers.shift() ?? json(500, {})))
+    const api = new HomebridgeApi({ baseUrl: 'http://127.0.0.1:8581', username: 'example', password: 'test-password', fetch })
+    await assert.rejects(api.get('/plugins'), (error: unknown) => {
+      return error instanceof HomebridgeApiError && error.kind === 'invalid' && error.message === '/plugins answered with more than 16 MiB'
+    })
+    assert.ok(body.isCancelled && body.sent <= MAX_ANSWER_BYTES + 3 * MIB, `read ${body.sent} bytes`)
+    assert.equal(String(await api.get('/plugins')).length, MAX_ANSWER_BYTES - 2)
   })
 
   it('shares one login between calls that start together', async () => {

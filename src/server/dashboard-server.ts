@@ -12,6 +12,7 @@ import type { DatabaseSync } from 'node:sqlite'
 
 import { LoginThrottle } from './auth/login-throttle.ts'
 import { SessionStore } from './auth/sessions.ts'
+import type { LogLine } from '../shared/types.ts'
 import type { Config } from './config.ts'
 import { Dashboard } from './dashboard.ts'
 import { errorMessage } from './errors.ts'
@@ -30,10 +31,15 @@ import { LogStore } from './store/log-store.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const MAINTENANCE_MS = 60 * 60_000
-/** A ceiling on stored lines whatever the retention, so a runaway plugin cannot fill the disk. */
+/** Ceilings on the stored log whatever the retention, so a runaway plugin cannot fill the disk. Two million ordinary lines take under 1 GiB. */
 const MAX_STORED_LINES = 2_000_000
+const MAX_STORED_BYTES = 2 * 1024 ** 3
+/** After this much new text, the clean-up runs without waiting for its hour. */
+const EARLY_RUN_CHARS = 128 * 1024 * 1024
 /** Lines deleted per step of a prune, with a pause for other work after each step. */
 const PRUNE_BATCH = 10_000
+/** The same while the log is over its size, when lines are long and each one takes more time. */
+const PRUNE_LONG_BATCH = 500
 const SHUTDOWN_GRACE_MS = 5000
 
 export interface StartOptions {
@@ -63,7 +69,12 @@ export async function startDashboard(config: Config, logger: Logger, options: St
   const store = new LogStore(db)
   const sessions = new SessionStore(db)
   const monitors: InstanceMonitor[] = []
-  const pipeline = new LogPipeline({ store, logger, onStored: (lines) => hub.publishLines(lines), onFailingChange: () => hub.overviewChanged() })
+  const maintenance = new Maintenance({ store, sessions, logger, retentionDays: config.retentionDays })
+  const onStored = (lines: readonly LogLine[]): void => {
+    maintenance.noteStored(lines)
+    hub.publishLines(lines)
+  }
+  const pipeline = new LogPipeline({ store, logger, onStored, onFailingChange: () => hub.overviewChanged() })
   const dashboard = new Dashboard({ monitors, store, isStoreFailing: () => pipeline.isFailing })
   const hub = new StreamHub({ store, logger, overview: () => dashboard.overview() })
 
@@ -89,7 +100,6 @@ export async function startDashboard(config: Config, logger: Logger, options: St
   const port = typeof address === 'object' && address !== null ? address.port : config.listen.port
   logger.info('keystone listening', { host: config.listen.host, port, instances: config.instances.length })
 
-  const maintenance = new Maintenance({ store, sessions, logger, retentionDays: config.retentionDays })
   void maintenance.run()
   const timer = setInterval(() => void maintenance.run(), MAINTENANCE_MS)
 
@@ -145,20 +155,22 @@ export function warnAboutPlainHttp(config: Pick<Config, 'instances'>, logger: Lo
 }
 
 export interface MaintenanceDeps {
-  store: Pick<LogStore, 'capThreshold' | 'pruneBatch' | 'optimize'>
+  store: Pick<LogStore, 'capThreshold' | 'pruneBatch' | 'pruneOldest' | 'usedBytes' | 'optimize'>
   sessions: Pick<SessionStore, 'removeExpired'>
   logger: Logger
   retentionDays: number
-  /** For tests: the line ceiling and the batch size. */
+  /** For tests: the ceilings and the batch size. */
   maxStoredLines?: number
+  maxStoredBytes?: number
   pruneBatch?: number
 }
 
-/** The hourly clean-up: old lines in small batches, so a large prune never stalls the server, then expired sessions. */
+/** The clean-up, every hour and after a flood: old lines in small batches, so a large prune never stalls the server, then expired sessions. */
 export class Maintenance {
   private readonly deps: MaintenanceDeps
   private running: Promise<void> | null = null
   private stopped = false
+  private charsSinceRun = 0
 
   constructor(deps: MaintenanceDeps) {
     this.deps = deps
@@ -169,6 +181,15 @@ export class Maintenance {
       this.running = null
     })
     return this.running
+  }
+
+  /** Count new lines, and clean up early after a lot of text, so a flood cannot outgrow the ceiling within the hour. */
+  noteStored(lines: readonly LogLine[]): void {
+    this.charsSinceRun += lines.reduce((sum, line) => sum + line.message.length, 0)
+    if (this.charsSinceRun >= EARLY_RUN_CHARS && !this.stopped) {
+      this.charsSinceRun = 0
+      void this.run()
+    }
   }
 
   stop(): void {
@@ -196,10 +217,29 @@ export class Maintenance {
       if (removed > 0) {
         logger.info('old log lines removed', { removed })
       }
+      await this.pruneToSize()
       sessions.removeExpired()
       store.optimize()
     } catch (error) {
       logger.error('maintenance failed', { error })
+    }
+  }
+
+  /** Remove the oldest lines while the log takes more than its share of the disk, which only very long lines can make it do. */
+  private async pruneToSize(): Promise<void> {
+    const { store, logger } = this.deps
+    const maxBytes = this.deps.maxStoredBytes ?? MAX_STORED_BYTES
+    let removed = 0
+    while (!this.stopped && store.usedBytes() > maxBytes) {
+      const step = store.pruneOldest(PRUNE_LONG_BATCH)
+      if (step === 0) {
+        break
+      }
+      removed += step
+      await yieldToEvents()
+    }
+    if (removed > 0) {
+      logger.warn('the log reached its size limit, so its oldest lines were removed early', { removed })
     }
   }
 }

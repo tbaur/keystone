@@ -26,14 +26,14 @@ function at(second: number, timeZone = 'UTC'): string {
   return new Date(BASE + second * 1000).toLocaleString('en-US', { timeZone })
 }
 
-async function setup(t: { after: (fn: () => Promise<void> | void) => void }, log: string[], options: FakeHomebridgeOptions = {}) {
+async function setup(t: { after: (fn: () => Promise<void> | void) => void }, log: string[], options: FakeHomebridgeOptions = {}, timing = TIMING) {
   const homebridge = await new FakeHomebridge({ log, ...options }).start()
   const store = new LogStore(openDatabase(':memory:'))
   const states: ConnectionState[] = []
   const errors: string[] = []
   const api = new HomebridgeApi({ baseUrl: homebridge.url, username: homebridge.username, password: homebridge.password })
   const stream = new LogStream({
-    instance: 'example-1', api, logger: memoryLogger(), timing: TIMING, random: () => 0,
+    instance: 'example-1', api, logger: memoryLogger(), timing, random: () => 0,
     recentLines: () => store.recentPlain('example-1', 2000),
     onLines: (lines) => store.append(lines),
     onState: (state, error) => {
@@ -126,6 +126,28 @@ describe('LogStream', () => {
     homebridge.dropLogSockets()
     await waitFor(() => messages().includes('Log stream reconnected'), 8000)
     assert.deepEqual(messages(), [...masked, 'Setup Code: **********', 'Log stream lost (io server disconnect); reconnecting', 'Log stream reconnected'])
+  })
+
+  it('offers no compression, drops a socket that sends a huge message, and connects again', async (t) => {
+    const { homebridge, stream, messages } = await setup(t, [homebridgeLine(at(1), null, 'start')])
+    stream.start()
+    await waitFor(() => messages().length === 1)
+    assert.deepEqual(homebridge.offeredExtensions, [undefined])
+    homebridge.append('x'.repeat(2 * 1024 * 1024))
+    // So the replay after the reconnect does not hold the huge line again.
+    homebridge.log.pop()
+    await waitFor(() => messages().includes('Log stream reconnected'), 8000)
+    assert.ok(messages().some((text) => text.startsWith('Log stream lost')))
+    assert.ok(!messages().some((text) => text.startsWith('xxx')))
+  })
+
+  it('ends a replay that grows too large at once, without waiting for the log to go quiet', async (t) => {
+    const endless = { ...TIMING, replayQuietMs: 60_000, replayMaxMs: 60_000 }
+    const { homebridge, stream, states, messages } = await setup(t, [homebridgeLine(at(1), null, 'start')], {}, endless)
+    stream.start()
+    await waitFor(() => states.includes('connected'))
+    homebridge.append(...Array.from({ length: 70 }, () => 'x'.repeat(63 * 1024)))
+    await waitFor(() => messages().length === 71)
   })
 
   it('says it reconnected even when the log is empty', async (t) => {

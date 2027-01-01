@@ -43,6 +43,12 @@ export interface StreamTiming {
 }
 
 const DEFAULT_TIMING: StreamTiming = { replayQuietMs: 1000, replayMaxMs: 10_000, connectTimeoutMs: 10_000, retryBaseMs: 1000 }
+/** Homebridge UI sends its log in pieces of at most 64 KiB. A far larger message closes the socket. */
+const MAX_MESSAGE_BYTES = 1024 * 1024
+/** A replay is at most 500 lines. Past this much text it ends at once, and the lines that follow count as live. */
+const MAX_REPLAY_CHARS = 4 * 1024 * 1024
+/** An error that the other side worded goes on the card and in the server log, so it is cut. */
+const MAX_REASON = 200
 const TERMINAL_SIZE = { cols: 200, rows: 50 }
 /** A live line stamped further from its arrival than this has a time that cannot be right, so it gets the arrival time. */
 const MAX_LIVE_SKEW_MS = 36 * 60 * 60_000
@@ -113,7 +119,12 @@ export class LogStream {
     if (this.stopped) {
       return
     }
+    // Passed on to `ws`, though the types of socket.io-client leave it out.
+    const limits = { maxPayload: MAX_MESSAGE_BYTES }
     const socket = io(`${this.options.api.baseUrl}/log`, {
+      ...limits,
+      // Turns compression off, which is on by default. A small compressed message can unpack to a huge one.
+      perMessageDeflate: undefined,
       auth: { token },
       transports: ['websocket'],
       reconnection: false,
@@ -128,7 +139,7 @@ export class LogStream {
         this.onData(data)
       }
     })
-    socket.on('connect_error', (error) => this.onDisconnect(socket, `connection failed: ${error.message}`))
+    socket.on('connect_error', (error) => this.onDisconnect(socket, `connection failed: ${error.message.slice(0, MAX_REASON)}`))
     socket.on('disconnect', (reason) => this.onDisconnect(socket, reason))
   }
 
@@ -320,7 +331,7 @@ function plausible(ts: number, receivedAt: number, isLive: boolean): number {
  * Holds the replayed lines until the stream goes quiet. Drops the UI's banner
  * lines before the log starts. Homebridge UI can take a while between its
  * banner and the file, so the quiet wait starts with the first log line, and
- * the overall limit with the first data.
+ * the overall limit with the first data. Too much text ends it early.
  */
 class ReplayBuffer {
   readonly lines: string[] = []
@@ -329,6 +340,7 @@ class ReplayBuffer {
   private quietTimer: NodeJS.Timeout | null = null
   private maxTimer: NodeJS.Timeout | null = null
   private finished = false
+  private size = 0
 
   constructor(timing: StreamTiming, done: () => void) {
     this.timing = timing
@@ -340,9 +352,12 @@ class ReplayBuffer {
     for (const line of lines) {
       if (this.lines.length > 0 || !isUiBanner(stripAnsiText(line))) {
         this.lines.push(line)
+        this.size += line.length
       }
     }
-    if (this.lines.length > 0) {
+    if (this.size > MAX_REPLAY_CHARS) {
+      this.finish()
+    } else if (this.lines.length > 0) {
       clearTimeout(this.quietTimer ?? undefined)
       this.quietTimer = setTimeout(() => this.finish(), this.timing.replayQuietMs)
     }
