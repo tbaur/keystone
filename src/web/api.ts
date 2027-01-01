@@ -63,7 +63,8 @@ export function fetchLogs(filters: Filters, beforeId?: number): Promise<LogPage>
 export async function signOut(): Promise<void> {
   dropHandoff()
   try {
-    await fetch('/api/logout', { method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS) })
+    // The server refuses a sign-out without this type, because a page on another site cannot send it.
+    await fetch('/api/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) })
   } catch {
     // If the session is still valid, the login page sends the browser back to the dashboard.
   } finally {

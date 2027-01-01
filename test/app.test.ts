@@ -204,6 +204,21 @@ describe('dashboard HTTP', () => {
     assert.ok(logger.records.some((record) => record.msg === 'login' && record.user === USER))
   })
 
+  it('refuses a sign-out that a form on another site could send over plain HTTP, where no Sec-Fetch-Site comes along', async (t) => {
+    const { request, signIn } = await setup(t)
+    const cookie = await signIn()
+    const headers = { cookie, origin: 'http://other.example.com' }
+    for (const type of ['application/x-www-form-urlencoded', 'text/plain', 'multipart/form-data']) {
+      const refused = await request('/api/logout', { method: 'POST', headers: { ...headers, 'content-type': type }, body: 'a=b' })
+      assert.equal(refused.status, 400, type)
+      assert.equal(refused.headers.get('set-cookie'), null, type)
+    }
+    const preflight = await request('/api/logout', { method: 'OPTIONS', headers: { origin: headers.origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } })
+    assert.equal(preflight.ok, false)
+    assert.equal(preflight.headers.get('access-control-allow-origin'), null)
+    assert.equal((await request('/api/overview', { headers: { cookie } })).status, 200, 'still signed in')
+  })
+
   it('ends the sessions of a user who is no longer in the secrets file', async (t) => {
     const { request, signIn, config } = await setup(t)
     const cookie = await signIn()
@@ -324,7 +339,7 @@ describe('dashboard HTTP', () => {
     const cookie = await signIn()
     const stream = await request('/api/stream', { headers: { cookie } })
     const reader = stream.body!.getReader()
-    assert.equal((await request('/api/logout', { method: 'POST', headers: { cookie } })).status, 204)
+    assert.equal((await request('/api/logout', { method: 'POST', headers: { cookie, 'content-type': 'application/json' } })).status, 204)
     assert.equal((await request('/api/overview', { headers: { cookie } })).status, 401)
     for (;;) {
       const { done } = await reader.read()
