@@ -11,6 +11,7 @@ import type { ConnectionState } from '../../shared/types.ts'
 import { asRecord, asString } from '../json.ts'
 import type { Logger } from '../logger.ts'
 import { LineSplitter, parseLine, stripAnsiText, type LineContext } from '../logs/line-parser.ts'
+import { redactCodes } from '../logs/redact.ts'
 import { isUiBanner, replayStart } from '../logs/replay.ts'
 import { knownTimeZone, type DateOrder, type StampContext } from '../logs/timestamp.ts'
 import type { NewLogLine } from '../store/log-store.ts'
@@ -177,7 +178,8 @@ export class LogStream {
 
   private onData(data: string): void {
     this.markConnected()
-    const lines = this.splitter.push(data).filter((line) => stripAnsiText(line).trim() !== '')
+    // Masked before the replay is compared, because the stored lines are masked too.
+    const lines = this.splitter.push(data).filter((line) => stripAnsiText(line).trim() !== '').map(redactCodes)
     if (this.replay) {
       this.replay.add(lines)
       return

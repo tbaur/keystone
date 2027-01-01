@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 import { asNumber, asRecord } from '../json.ts'
+import { redactCodes } from '../logs/redact.ts'
 import { searchText } from './search.ts'
 
 const DATABASE_FILE = 'dashboard.sqlite'
@@ -65,6 +66,14 @@ const MIGRATIONS: readonly string[] = [
    CREATE INDEX logs_warn_ts_id ON logs (ts, id) WHERE level IN ('error', 'warn');
    ALTER TABLE sessions ADD COLUMN credential TEXT NOT NULL DEFAULT '';
    DELETE FROM sessions;`,
+  // Mask the pairing codes in lines stored before they were masked on arrival.
+  // secure_delete overwrites the old text in the file instead of only
+  // unlinking it, and the rebuild leaves nothing of it in the search index.
+  `PRAGMA secure_delete = ON;
+   UPDATE logs SET raw = keystone_redact(raw), search = keystone_search(plugin, keystone_redact(raw), message_offset)
+     WHERE keystone_redact(raw) <> raw;
+   INSERT INTO logs_fts (logs_fts) VALUES ('rebuild');
+   PRAGMA secure_delete = OFF;`,
 ]
 
 export const SCHEMA_VERSION = MIGRATIONS.length
@@ -92,6 +101,7 @@ export function openDatabase(dataDir: string): DatabaseSync {
   db.function('keystone_search', { deterministic: true }, (plugin, raw, offset) => {
     return searchText(typeof plugin === 'string' ? plugin : null, String(raw).slice(Number(offset)))
   })
+  db.function('keystone_redact', { deterministic: true }, (raw) => redactCodes(String(raw)))
   migrate(db)
   return db
 }
@@ -106,6 +116,10 @@ function migrate(db: DatabaseSync): void {
       db.exec(MIGRATIONS[version] ?? '')
       db.exec(`PRAGMA user_version = ${version + 1}`)
     })
+  }
+  if (current < MIGRATIONS.length) {
+    // Write the migrated pages over the old ones now, not whenever the log next fills up.
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
   }
 }
 

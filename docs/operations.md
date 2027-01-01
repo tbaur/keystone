@@ -242,7 +242,7 @@ To change a Homebridge user's password, change it in that Homebridge UI first, t
 
 ## Data and backups
 
-Everything lives in `dataDir`: `dashboard.sqlite` plus its `-wal` and `-shm` files. Keystone makes the directory private to the service account. It holds the log lines for `retentionDays` and the session hashes. It never holds a Homebridge password.
+Everything lives in `dataDir`: `dashboard.sqlite` plus its `-wal` and `-shm` files. Keystone makes the directory private to the service account. It holds the log lines for `retentionDays` and the session hashes. It never holds a Homebridge password. The pairing codes that Homebridge prints in its log are masked. Versions up to 1.3.2 stored them as they were. An upgrade masks them in the database, but not in backups you made before it, so delete those if you don't need them.
 
 The stored log goes back further than each Homebridge UI keeps, and only Keystone has that older part. If you want to keep it, back up the database with SQLite's own backup, which is safe while Keystone runs:
 

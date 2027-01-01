@@ -14,7 +14,7 @@ import { LogStream } from '../src/server/homebridge/log-stream.ts'
 import { stripAnsiText } from '../src/server/logs/line-parser.ts'
 import { openDatabase } from '../src/server/store/database.ts'
 import { LogStore } from '../src/server/store/log-store.ts'
-import { FakeHomebridge, homebridgeLine, type FakeHomebridgeOptions } from './helpers/fake-homebridge.ts'
+import { FAKE_PIN, FAKE_SETUP_URI, FakeHomebridge, homebridgeLine, type FakeHomebridgeOptions } from './helpers/fake-homebridge.ts'
 import { memoryLogger, waitFor } from './helpers/util.ts'
 
 const TIMING = { replayQuietMs: 50, replayMaxMs: 1000, connectTimeoutMs: 1000 }
@@ -110,6 +110,22 @@ describe('LogStream', () => {
     assert.deepEqual(messages(), ['line 1', 'line 2', 'line 3', 'line 4', 'Log stream lost (io server disconnect); reconnecting', 'line 5', 'Log stream reconnected'])
     const system = store.page({}, 100).lines.filter((line) => line.system)
     assert.deepEqual(system.map((line) => line.level), ['warn', 'info'])
+  })
+
+  it('masks the pairing codes that Homebridge prints at start, and still finds those lines in a replay', async (t) => {
+    const qrRow = '\u001b[47m  \u001b[0m\u001b[40m  \u001b[0m'.repeat(15)
+    const { homebridge, stream, messages } = await setup(t, [
+      homebridgeLine(at(1), null, 'Homebridge is starting'), 'Setup Payload:', FAKE_SETUP_URI, qrRow, `    │ ${FAKE_PIN} │     `,
+    ])
+    stream.start()
+    const masked = ['Homebridge is starting', 'Setup Payload:', 'X-HM://*************', '    │ ********** │     ']
+    await waitFor(() => messages().length === 4)
+    assert.deepEqual(messages(), masked)
+    homebridge.append(`Setup Code: ${FAKE_PIN}`)
+    await waitFor(() => messages().length === 5)
+    homebridge.dropLogSockets()
+    await waitFor(() => messages().includes('Log stream reconnected'), 8000)
+    assert.deepEqual(messages(), [...masked, 'Setup Code: **********', 'Log stream lost (io server disconnect); reconnecting', 'Log stream reconnected'])
   })
 
   it('says it reconnected even when the log is empty', async (t) => {
