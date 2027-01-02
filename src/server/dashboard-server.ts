@@ -155,7 +155,7 @@ export function warnAboutPlainHttp(config: Pick<Config, 'instances'>, logger: Lo
 }
 
 export interface MaintenanceDeps {
-  store: Pick<LogStore, 'capThreshold' | 'pruneBatch' | 'pruneOldest' | 'bytesByInstance' | 'usedBytes' | 'optimize'>
+  store: Pick<LogStore, 'pruneBatch' | 'pruneOldest' | 'linesByInstance' | 'bytesByInstance' | 'usedBytes' | 'optimize'>
   sessions: Pick<SessionStore, 'removeExpired'>
   logger: Logger
   retentionDays: number
@@ -205,19 +205,18 @@ export class Maintenance {
     const batch = this.deps.pruneBatch ?? PRUNE_BATCH
     try {
       const cutoff = Date.now() - retentionDays * DAY_MS
-      // Worked out once per run: lines that arrive during the run stay for the next one.
-      const capId = store.capThreshold(this.deps.maxStoredLines ?? MAX_STORED_LINES)
       let removed = 0
       let step = batch
       while (step === batch && !this.stopped) {
-        step = store.pruneBatch(cutoff, capId, batch)
+        step = store.pruneBatch(cutoff, batch)
         removed += step
         await yieldToEvents()
       }
       if (removed > 0) {
         logger.info('old log lines removed', { removed })
       }
-      await this.pruneToSize()
+      await this.pruneToLineLimit(batch)
+      await this.pruneToSizeLimit()
       sessions.removeExpired()
       store.optimize()
     } catch (error) {
@@ -225,36 +224,50 @@ export class Maintenance {
     }
   }
 
-  /**
-   * Remove lines while the log takes more than its share of the disk, which
-   * only very long lines can make it do. They come from the instance that
-   * stores the most at the time, so a flood costs the others no history.
-   */
-  private async pruneToSize(): Promise<void> {
-    const { store, logger } = this.deps
+  private async pruneToLineLimit(batch: number): Promise<void> {
+    const lines = this.deps.store.linesByInstance()
+    // Worked out once per run: lines that arrive during the run stay for the next one.
+    const excess = [...lines.values()].reduce((sum, count) => sum + count, 0) - (this.deps.maxStoredLines ?? MAX_STORED_LINES)
+    await this.pruneLargest('line', lines, (removed) => Math.min(batch, excess - removed))
+  }
+
+  /** Only very long lines can make the log take more than its share of the disk. */
+  private async pruneToSizeLimit(): Promise<void> {
+    const { store } = this.deps
     const maxBytes = this.deps.maxStoredBytes ?? MAX_STORED_BYTES
-    if (store.usedBytes() <= maxBytes) {
-      return
+    if (store.usedBytes() > maxBytes) {
+      await this.pruneLargest('size', store.bytesByInstance(), () => store.usedBytes() > maxBytes ? PRUNE_LONG_BATCH : 0)
     }
-    const sizes = store.bytesByInstance()
+  }
+
+  /**
+   * Remove the oldest lines of the instance that stores the most at the time,
+   * so a flood from one instance costs the others no history. `amounts` holds
+   * the lines or the bytes of each instance. `nextBatch` gets the lines removed
+   * so far and says how many more may go at once; 0 or less ends it.
+   */
+  private async pruneLargest(limit: 'line' | 'size', amounts: Map<string, number>, nextBatch: (removed: number) => number): Promise<void> {
+    const { store, logger } = this.deps
     const removed: Record<string, number> = {}
-    while (!this.stopped && store.usedBytes() > maxBytes) {
-      const [largest] = [...sizes].sort(([, a], [, b]) => b - a)
+    let total = 0
+    for (let batch = nextBatch(0); batch > 0 && !this.stopped; batch = nextBatch(total)) {
+      const [largest] = [...amounts].sort(([, a], [, b]) => b - a)
       if (!largest) {
         break
       }
-      const [instance, bytes] = largest
-      const step = store.pruneOldest(instance, PRUNE_LONG_BATCH)
+      const [instance, amount] = largest
+      const step = store.pruneOldest(instance, batch)
       if (step.lines === 0) {
-        sizes.delete(instance)
+        amounts.delete(instance)
         continue
       }
-      sizes.set(instance, bytes - step.bytes)
+      amounts.set(instance, amount - (limit === 'line' ? step.lines : step.bytes))
       removed[instance] = (removed[instance] ?? 0) + step.lines
+      total += step.lines
       await yieldToEvents()
     }
-    if (Object.keys(removed).length > 0) {
-      logger.warn('the log reached its size limit, so its oldest lines were removed early', { removed })
+    if (total > 0) {
+      logger.warn(`the log reached its ${limit} limit, so its oldest lines were removed early`, { removed })
     }
   }
 }

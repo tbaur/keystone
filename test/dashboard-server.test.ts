@@ -56,15 +56,12 @@ describe('Maintenance', () => {
   function fakeStore(batches: number[]): { store: ConstructorParameters<typeof Maintenance>[0]['store'], calls: string[] } {
     const calls: string[] = []
     const store = {
-      capThreshold: (maxRows: number) => {
-        calls.push(`threshold ${maxRows}`)
-        return 40
-      },
-      pruneBatch: (_cutoff: number, capId: number) => {
-        calls.push(`batch below ${capId}`)
+      pruneBatch: () => {
+        calls.push('batch')
         return batches.shift() ?? 0
       },
       pruneOldest: () => ({ lines: 0, bytes: 0 }),
+      linesByInstance: () => new Map<string, number>(),
       bytesByInstance: () => new Map<string, number>(),
       usedBytes: () => 0,
       optimize: () => {
@@ -74,15 +71,15 @@ describe('Maintenance', () => {
     return { store, calls }
   }
 
-  it('works out the cap once, deletes batch after batch with other work between, then cleans up', async () => {
+  it('deletes batch after batch with other work between, then cleans up', async () => {
     const { store, calls } = fakeStore([3, 3, 1])
     let expired = 0
     const maintenance = new Maintenance({
-      store, sessions: { removeExpired: () => { expired++ } }, logger: memoryLogger(), retentionDays: 7, maxStoredLines: 100, pruneBatch: 3,
+      store, sessions: { removeExpired: () => { expired++ } }, logger: memoryLogger(), retentionDays: 7, pruneBatch: 3,
     })
     setImmediate(() => calls.push('other work'))
     await maintenance.run()
-    assert.deepEqual(calls, ['threshold 100', 'batch below 40', 'other work', 'batch below 40', 'batch below 40', 'optimize'])
+    assert.deepEqual(calls, ['batch', 'other work', 'batch', 'batch', 'optimize'])
     assert.equal(expired, 1)
   })
 
@@ -93,6 +90,37 @@ describe('Maintenance', () => {
     maintenance.stop()
     await running
     assert.equal(calls.filter((call) => call.startsWith('batch')).length, 1)
+  })
+
+  it('takes the lines over the limit from the instance with the most, so a flood costs the others nothing', async () => {
+    const store = new LogStore(openDatabase(':memory:'))
+    const add = (instance: string, count: number): void => {
+      const line = { instance, ts: 1, receivedAt: Date.now(), plugin: null, level: 'info' as const, system: false, raw: 'x', messageOffset: 0 }
+      store.append(Array.from({ length: count }, () => line))
+    }
+    const logger = memoryLogger()
+    const run = (): Promise<void> =>
+      new Maintenance({ store, sessions: { removeExpired: () => undefined }, logger, retentionDays: 7, maxStoredLines: 1000, pruneBatch: 70 }).run()
+    const warnings = (): unknown[] => logger.records.filter((record) => record.level === 'warn').map((record) => [record.msg, record.removed])
+    add('example-1', 50)
+    add('example-2', 3000)
+    const newest = store.latestId()
+    await run()
+    assert.deepEqual([...store.linesByInstance()], [['example-1', 50], ['example-2', 950]])
+    assert.equal(store.latestId(), newest, 'the newest lines stay')
+    assert.equal(store.after(0, 1000).find((line) => line.instance === 'example-2')?.id, newest - 949, 'the oldest ones went')
+    assert.deepEqual(warnings(), [['the log reached its line limit, so its oldest lines were removed early', { 'example-2': 2050 }]])
+
+    // The gap that the removed ids left must not count as lines.
+    await run()
+    assert.equal(store.sizeAfter(0, 5000).lines, 1000)
+    assert.equal(warnings().length, 1)
+
+    add('example-1', 900)
+    await run()
+    const left = store.linesByInstance()
+    assert.equal(store.sizeAfter(0, 5000).lines, 1000)
+    assert.ok([...left.values()].every((count) => count >= 430 && count <= 570), `two busy instances share the loss: ${JSON.stringify([...left])}`)
   })
 
   it('removes the oldest lines of the largest instance while the log takes too much space, and says so', async (t) => {
