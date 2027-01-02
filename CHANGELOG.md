@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.3](https://github.com/tbaur/keystone/compare/v1.3.2...v1.3.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* keep counting wrong passwords when another user signs in ([28a6347](https://github.com/tbaur/keystone/commit/28a63474bb89e742bb92a45de4074d8cd4684b63))
+* limit how much data one Homebridge instance can send ([28a6347](https://github.com/tbaur/keystone/commit/28a63474bb89e742bb92a45de4074d8cd4684b63))
+* mask HomeKit and Matter pairing codes in the log ([#62](https://github.com/tbaur/keystone/issues/62)) ([28a6347](https://github.com/tbaur/keystone/commit/28a63474bb89e742bb92a45de4074d8cd4684b63))
+* refuse a sign-out sent by a page on another site over plain HTTP ([28a6347](https://github.com/tbaur/keystone/commit/28a63474bb89e742bb92a45de4074d8cd4684b63))
+* stop odd years in log lines from stalling the server ([28a6347](https://github.com/tbaur/keystone/commit/28a63474bb89e742bb92a45de4074d8cd4684b63))
+* update ws past four denial-of-service advisories ([28a6347](https://github.com/tbaur/keystone/commit/28a63474bb89e742bb92a45de4074d8cd4684b63))
+
 ## [1.3.2](https://github.com/tbaur/keystone/compare/v1.3.1...v1.3.2) (2026-12-22)
 
 
