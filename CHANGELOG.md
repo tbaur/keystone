@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.4](https://github.com/tbaur/keystone/compare/v1.3.3...v1.3.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* clean up early after a flood of very short log lines ([b87b809](https://github.com/tbaur/keystone/commit/b87b80974c9616dd081eadfe7cd8e7debf4c4428))
+* keep loading older lines after the clean-up removes some ([b87b809](https://github.com/tbaur/keystone/commit/b87b80974c9616dd081eadfe7cd8e7debf4c4428))
+* keep one instance's log flood from removing the others' history ([#64](https://github.com/tbaur/keystone/issues/64)) ([b87b809](https://github.com/tbaur/keystone/commit/b87b80974c9616dd081eadfe7cd8e7debf4c4428))
+
 ## [1.3.3](https://github.com/tbaur/keystone/compare/v1.3.2...v1.3.3) (2027-01-02)
 
 
