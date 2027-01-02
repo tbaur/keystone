@@ -19,7 +19,7 @@ import type { Logger } from '../logger.ts'
 import { normalizeUsername } from '../secrets.ts'
 import type { LogStore } from '../store/log-store.ts'
 import {
-  BadRequest, clientAddress, hostName, isLoopbackHost, isSameOrigin, parseCookies, readJson, redirect, requestUrl, sendError, sendJson, setSecurityHeaders,
+  BadRequest, clientAddress, hostName, isLoopbackHost, isSameOrigin, parseCookies, readJson, redirect, requestUrl, requireJson, sendError, sendJson, setSecurityHeaders,
 } from './http-utils.ts'
 import { parseLogQuery, parseStreamStart } from './log-query.ts'
 import { sendAsset, type Asset } from './static-assets.ts'
@@ -272,6 +272,7 @@ function logout({ deps, req, res }: Context): void {
     sendError(res, 403, 'cross_site', 'Cross-site requests are refused.')
     return
   }
+  requireJson(req)
   const token = parseCookies(req.headers.cookie).get(SESSION_COOKIE)
   if (token) {
     deps.sessions.revoke(token)

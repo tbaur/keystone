@@ -6,13 +6,14 @@
  */
 
 import assert from 'node:assert/strict'
-import { statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'node:test'
 
 import { openDatabase, SCHEMA_VERSION, transaction } from '../src/server/store/database.ts'
 import { LogStore } from '../src/server/store/log-store.ts'
+import { FAKE_PIN, FAKE_SETUP_URI } from './helpers/fake-homebridge.ts'
 import { tempDir } from './helpers/util.ts'
 
 /** The schema as version 3 left it. */
@@ -50,6 +51,31 @@ describe('openDatabase', () => {
     assert.deepEqual(store.page({ search: 'disk full' }, 10).lines.map((line) => line.message), ['\u001b[31mDisk Full'])
     assert.deepEqual(store.page({ search: 'example disk' }, 10).lines.length, 1)
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n, 0, 'old sessions end')
+    db.close()
+  })
+
+  it('masks the pairing codes in lines that an older version stored, and leaves no copy in the files', (t) => {
+    const dir = tempDir(t)
+    const old = openDatabase(dir)
+    const add = (raw: string, messageOffset: number): void => {
+      new LogStore(old).append([{ instance: 'example-1', ts: 1, receivedAt: 1, plugin: 'Example', level: 'info', system: false, raw, messageOffset }])
+    }
+    add(`[t] [Example] Setup Code: ${FAKE_PIN}`, 14)
+    add(FAKE_SETUP_URI, 0)
+    add('[t] [Example] Device online', 14)
+    old.exec('PRAGMA user_version = 4')
+    old.close()
+
+    const db = openDatabase(dir)
+    const stored = readdirSync(dir).map((file) => readFileSync(join(dir, file), 'latin1')).join('')
+    assert.ok(stored.includes('Device online'), 'the files hold the log as plain text')
+    assert.ok(!stored.toLowerCase().includes(FAKE_PIN) && !stored.toLowerCase().includes(FAKE_SETUP_URI.toLowerCase()))
+    const store = new LogStore(db)
+    assert.deepEqual(store.after(0, 10).map((line) => line.message), ['Setup Code: **********', 'X-HM://*************', 'Device online'])
+    assert.equal(store.page({ search: FAKE_PIN }, 10).lines.length, 0)
+    assert.equal(store.page({ search: 'setup code: ***' }, 10).lines.length, 1)
+    // Fails when the search index and the lines disagree.
+    db.exec("INSERT INTO logs_fts (logs_fts, rank) VALUES ('integrity-check', 1)")
     db.close()
   })
 

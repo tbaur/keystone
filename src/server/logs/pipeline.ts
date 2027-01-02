@@ -22,11 +22,14 @@ export interface PipelineOptions {
 
 /** While the store keeps failing, its error is logged this often, with the lines lost since. */
 const FAILURE_LOG_MS = 60_000
+const MAX_PENDING_LINES = 20_000
+const MAX_PENDING_CHARS = 8 * 1024 * 1024
 
 /**
  * Collects new lines from every instance and writes them in one transaction
  * every `flushMs`. A burst such as a replay becomes a few writes, not hundreds.
- * `maxPending` limits a burst within one `flushMs`: lines past it are dropped.
+ * A burst within one `flushMs` is limited in lines (`maxPending`) and in text:
+ * lines past either limit are dropped and counted.
  * If `onStored` throws, the error is logged and the process keeps running.
  * The lines are already stored, so the store is not marked as failing.
  */
@@ -34,6 +37,7 @@ export class LogPipeline {
   private readonly options: PipelineOptions
   private readonly now: () => number
   private pending: NewLogLine[] = []
+  private pendingChars = 0
   private timer: NodeJS.Timeout | null = null
   private dropped = 0
   private failure: { lost: number, loggedAt: number } | null = null
@@ -49,11 +53,15 @@ export class LogPipeline {
   }
 
   push(lines: readonly NewLogLine[]): void {
-    const room = (this.options.maxPending ?? 20_000) - this.pending.length
-    if (lines.length > room) {
-      this.dropped += lines.length - Math.max(room, 0)
+    const maxLines = this.options.maxPending ?? MAX_PENDING_LINES
+    for (const line of lines) {
+      if (this.pending.length >= maxLines || this.pendingChars + line.raw.length > MAX_PENDING_CHARS) {
+        this.dropped += 1
+      } else {
+        this.pending.push(line)
+        this.pendingChars += line.raw.length
+      }
     }
-    this.pending.push(...lines.slice(0, Math.max(room, 0)))
     this.timer ??= setTimeout(() => this.flush(), this.options.flushMs ?? 100)
   }
 
@@ -69,6 +77,7 @@ export class LogPipeline {
     }
     const batch = this.pending
     this.pending = []
+    this.pendingChars = 0
     if (batch.length === 0) {
       return
     }

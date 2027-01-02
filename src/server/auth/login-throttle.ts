@@ -7,7 +7,7 @@
 
 import { isIPv4, isIPv6 } from 'node:net'
 
-/** Failures allowed before a lock: per client address, and per known user name from any address. */
+/** Failures allowed before a lock: per client address, and per user name. */
 const FREE_FAILURES = { address: 5, user: 10 } as const
 const BASE_LOCK_MS = 60_000
 const MAX_LOCK_MS = 15 * 60_000
@@ -49,9 +49,12 @@ export type Reservation = { attempt: Attempt } | { retryAfter: number, reason: '
  * a lock that doubles from one minute up to fifteen. The same per user name
  * after ten failures from any address, whether or not the name exists, so a
  * lock never tells which names are real. A success clears both, and makes
- * that address trusted for that user: its tries are then held back only by
- * the address's own lock, not the user's lock or the cap for everyone, so a
- * guesser elsewhere cannot lock the real user out. A try is reserved before
+ * that address trusted for that user: its tries are then not held back by the
+ * user's lock or the cap for everyone, so a guesser elsewhere cannot lock the
+ * real user out. They count toward the address's own lock, and toward a lock
+ * for that user from that address, which only that user's success clears.
+ * Otherwise someone at a shared address could sign in as themselves now and
+ * then to clear the address, and guess another user's password forever. A try is reserved before
  * the password check, so a burst of parallel tries cannot all pass before
  * the first failure is counted.
  */
@@ -75,7 +78,9 @@ export class LoginThrottle {
     if (!isTrusted && now - this.minute.start < MINUTE_MS && this.minute.failures >= MAX_FAILURES_PER_MINUTE) {
       return { retryAfter: Math.ceil((this.minute.start + MINUTE_MS - now) / 1000), reason: 'locked' }
     }
-    const keys = [`address:${addressKey(address)}`, ...(username === null || isTrusted ? [] : [`user:${username}`])]
+    const addressLock = `address:${addressKey(address)}`
+    const userLock = isTrusted ? `user:${username} from ${addressKey(address)}` : `user:${username}`
+    const keys = username === null ? [addressLock] : [addressLock, userLock]
     const waits = keys.map((key) => this.waitFor(key, now)).filter((wait) => wait !== null)
     const longest = waits.sort((a, b) => b.retryAfter - a.retryAfter)[0]
     if (longest) {

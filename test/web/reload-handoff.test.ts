@@ -99,8 +99,13 @@ describe('the end of a session', () => {
     assert.deepEqual([stored.size, visited], [0, ['/login']])
 
     stored.set('keystone.reload', 'left by another page')
-    globalThis.fetch = () => Promise.reject(new TypeError('offline'))
+    let sentType: string | null = null
+    globalThis.fetch = (_url, init) => {
+      sentType = new Headers(init?.headers).get('content-type')
+      return Promise.reject(new TypeError('offline'))
+    }
     await signOut()
+    assert.equal(sentType, 'application/json', 'the server refuses a sign-out without it')
     assert.deepEqual([stored.size, visited], [0, ['/login', '/login']])
   })
 })

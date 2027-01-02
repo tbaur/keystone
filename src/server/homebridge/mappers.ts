@@ -14,6 +14,9 @@ import type {
 import { asArray, asBoolean, asNumber, asRecord, asString } from '../json.ts'
 
 const LOW_BATTERY_PERCENT = 20
+/** Names and versions are short, and every browser gets them with each overview, so longer text is cut and so are longer lists. */
+export const MAX_TEXT = 256
+export const MAX_ITEMS = 1000
 const RUN_STATES: readonly RunState[] = ['ok', 'pending', 'down']
 
 export type HomebridgeStatus = Pick<HomebridgeSummary, 'status' | 'bridgeName'>
@@ -26,7 +29,7 @@ export function mapHomebridgeStatus(value: unknown): HomebridgeStatus {
   const status = asRecord(value) ?? {}
   return {
     status: runState(status.status),
-    bridgeName: asString(status.name),
+    bridgeName: shortText(status.name),
   }
 }
 
@@ -34,8 +37,8 @@ export function mapHomebridgeStatus(value: unknown): HomebridgeStatus {
 export function mapHomebridgeVersion(value: unknown): HomebridgeVersion {
   const version = asRecord(value) ?? {}
   return {
-    version: asString(version.installedVersion),
-    latestVersion: asString(version.latestVersion),
+    version: shortText(version.installedVersion),
+    latestVersion: shortText(version.latestVersion),
     updateAvailable: asBoolean(version.updateAvailable) ?? false,
   }
 }
@@ -48,8 +51,8 @@ export function mapHomebridgeVersion(value: unknown): HomebridgeVersion {
 export function mapNodeJsVersion(value: unknown): NodeJsSummary {
   const node = asRecord(value) ?? {}
   return {
-    version: withoutV(asString(node.currentVersion)),
-    latestVersion: withoutV(asString(node.latestVersion)),
+    version: withoutV(shortText(node.currentVersion)),
+    latestVersion: withoutV(shortText(node.latestVersion)),
     updateAvailable: asBoolean(node.updateAvailable) ?? false,
     unsupported: asBoolean(node.showNodeUnsupportedWarning) ?? false,
   }
@@ -63,36 +66,36 @@ function withoutV(version: string | null): string | null {
 export function mapChildBridges(value: unknown): ChildBridgeSummary[] {
   return asArray(value).flatMap((item) => {
     const bridge = asRecord(item)
-    const name = asString(bridge?.name)
+    const name = shortText(bridge?.name)
     if (!bridge || !name) {
       return []
     }
     return [{
       name,
-      plugin: asString(bridge.plugin),
+      plugin: shortText(bridge.plugin),
       status: runState(bridge.status),
       manuallyStopped: asBoolean(bridge.manuallyStopped) ?? false,
     }]
-  }).sort((a, b) => a.name.localeCompare(b.name))
+  }).slice(0, MAX_ITEMS).sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** From GET /api/plugins. Homebridge UI lists itself there too, which is useful: it has updates as well. */
 export function mapPlugins(value: unknown): PluginSummary[] {
   return asArray(value).flatMap((item) => {
     const plugin = asRecord(item)
-    const name = asString(plugin?.name)
+    const name = shortText(plugin?.name)
     if (!plugin || !name) {
       return []
     }
     return [{
       name,
-      displayName: asString(plugin.displayName) ?? name,
-      version: asString(plugin.installedVersion),
-      latestVersion: asString(plugin.latestVersion),
+      displayName: shortText(plugin.displayName) ?? name,
+      version: shortText(plugin.installedVersion),
+      latestVersion: shortText(plugin.latestVersion),
       updateAvailable: asBoolean(plugin.updateAvailable) ?? false,
       disabled: asBoolean(plugin.disabled) ?? false,
     }]
-  }).sort((a, b) => a.displayName.localeCompare(b.displayName))
+  }).slice(0, MAX_ITEMS).sort((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
 /**
@@ -109,7 +112,7 @@ export function mapAccessories(value: unknown): AccessorySummary {
       continue
     }
     const info = asRecord(service.accessoryInformation)
-    const name = asString(info?.Name) ?? asString(service.serviceName) ?? 'Unnamed accessory'
+    const name = shortText(info?.Name) ?? shortText(service.serviceName) ?? 'Unnamed accessory'
     const key = accessoryKey(service) ?? name
     accessories.add(key)
     const battery = lowBattery(asRecord(service.values))
@@ -117,7 +120,7 @@ export function mapAccessories(value: unknown): AccessorySummary {
       low.set(key, { name, level: battery.level ?? low.get(key)?.level ?? null })
     }
   }
-  return { total: accessories.size, lowBattery: [...low.values()].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)) }
+  return { total: accessories.size, lowBattery: [...low.values()].sort((a, b) => (a.level ?? 0) - (b.level ?? 0)).slice(0, MAX_ITEMS) }
 }
 
 /** The bridge's HAP username and the accessory id. Both stay on the server. */
@@ -163,6 +166,10 @@ function lowBattery(values: Record<string, unknown> | null): { level: number | n
   const status = asNumber(values.StatusLowBattery)
   const isLow = status === null ? level !== null && level <= LOW_BATTERY_PERCENT : status === 1
   return isLow ? { level } : null
+}
+
+function shortText(value: unknown): string | null {
+  return asString(value)?.slice(0, MAX_TEXT) ?? null
 }
 
 function runState(value: unknown): RunState {

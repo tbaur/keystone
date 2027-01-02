@@ -84,11 +84,20 @@ export function isLoopbackHost(hostname: string): boolean {
   return host === 'localhost' || host === '[::1]' || host === '::1' || (isIPv4(host) && host.startsWith('127.'))
 }
 
-/** Read a small JSON body. Larger or non-JSON bodies are a BadRequest. */
-export async function readJson(req: IncomingMessage): Promise<unknown> {
+/**
+ * Refuse a request that is not marked as JSON. A page on another site can only
+ * send that type after asking first (a CORS preflight), which Keystone never
+ * allows. This holds over plain HTTP too, where browsers send no Sec-Fetch-Site.
+ */
+export function requireJson(req: IncomingMessage): void {
   if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
     throw new BadRequest('expected application/json')
   }
+}
+
+/** Read a small JSON body. Larger or non-JSON bodies are a BadRequest. */
+export async function readJson(req: IncomingMessage): Promise<unknown> {
+  requireJson(req)
   const chunks: Buffer[] = []
   let size = 0
   for await (const piece of req) {
@@ -131,7 +140,7 @@ export function clientAddress(req: IncomingMessage, trustProxy: boolean): string
   return trustProxy && isLoopback && isIP(claimed) !== 0 ? claimed : remote
 }
 
-/** Browsers say where a request came from. Only same-origin or direct requests may change state. */
+/** Over HTTPS, browsers say where a request came from. Only same-origin or direct requests may change state. */
 export function isSameOrigin(req: IncomingMessage): boolean {
   const site = req.headers['sec-fetch-site']
   return site === undefined || site === 'same-origin' || site === 'none'

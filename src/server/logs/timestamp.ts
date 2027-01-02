@@ -59,9 +59,8 @@ const MAX_WORDS = 24
 /** A year further than this from when the line arrived is in another calendar. */
 const MAX_YEARS_OFF = 5
 const DAY_MS = 24 * 60 * 60 * 1000
-/** How far back a date in another calendar is looked for. */
+/** How far back a date in another calendar may be. */
 const CALENDAR_SEARCH_DAYS = 400
-const OTHER_CALENDARS = ['buddhist', 'persian'] as const
 
 /**
  * The words for the second half of the day, and the first, in every locale
@@ -352,45 +351,39 @@ function otherCalendarsHave({ month, day }: { month: number, day: number }): boo
   return month >= 1 && month <= 12 && day >= 1 && day <= 31
 }
 
-const calendarFormatters = new Map<string, Intl.DateTimeFormat>()
-const calendarDays = new Map<string, { year: number, month: number, day: number } | null>()
-const MAX_CACHED_DAYS = 1000
+/** Thailand's Buddhist calendar is the Gregorian one with the years counted from 543 BC. */
+const BUDDHIST_YEARS_AHEAD = 543
+/** A Persian year starts near 20 March of the Gregorian year this much later. */
+const PERSIAN_YEARS_BEHIND = 621
+/** The Persian new year moves by a day or so, so these days around the estimate are checked. */
+const PERSIAN_DAYS_OFF = [0, 1, -1, 2, -2]
+const PERSIAN = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' })
 
-/** The Gregorian date that a Buddhist or Persian date names, found among the days before the line arrived. */
+/**
+ * The Gregorian date that a Buddhist or Persian date names, or null when
+ * neither falls in the days before the line arrived. Both are worked out from
+ * the date itself: trying day after day would let a log full of odd years
+ * stall the server.
+ */
 function fromOtherCalendar(date: { year: number, month: number, day: number }, reference: number): { year: number, month: number, day: number } | null {
   const referenceDay = Math.floor(reference / DAY_MS)
-  const key = `${referenceDay}:${date.year}-${date.month}-${date.day}`
-  const cached = calendarDays.get(key)
-  if (cached !== undefined) {
-    return cached
+  const isRecent = (epochDay: number): boolean => epochDay <= referenceDay + 1 && epochDay >= referenceDay - CALENDAR_SEARCH_DAYS
+  const buddhist = { ...date, year: date.year - BUDDHIST_YEARS_AHEAD }
+  if (existsInGregorian(buddhist) && isRecent(Date.UTC(buddhist.year, buddhist.month - 1, buddhist.day) / DAY_MS)) {
+    return buddhist
   }
-  let found: { year: number, month: number, day: number } | null = null
-  search: for (const calendar of OTHER_CALENDARS) {
-    const formatter = calendarFormatter(calendar)
-    for (let offset = 1; offset >= -CALENDAR_SEARCH_DAYS; offset--) {
-      const noon = (referenceDay + offset) * DAY_MS + DAY_MS / 2
-      const parts = numericParts(formatter, noon)
-      if (parts.year === date.year && parts.month === date.month && parts.day === date.day) {
-        const gregorian = new Date(noon)
-        found = { year: gregorian.getUTCFullYear(), month: gregorian.getUTCMonth() + 1, day: gregorian.getUTCDate() }
-        break search
-      }
+  // The first six Persian months have 31 days and the next five 30.
+  const daysBefore = date.month <= 6 ? (date.month - 1) * 31 : 186 + (date.month - 7) * 30
+  const estimate = Date.UTC(date.year + PERSIAN_YEARS_BEHIND, 2, 20) / DAY_MS + daysBefore + date.day
+  for (const epochDay of PERSIAN_DAYS_OFF.map((days) => estimate + days).filter(isRecent)) {
+    const noon = epochDay * DAY_MS + DAY_MS / 2
+    const parts = numericParts(PERSIAN, noon)
+    if (parts.year === date.year && parts.month === date.month && parts.day === date.day) {
+      const gregorian = new Date(noon)
+      return { year: gregorian.getUTCFullYear(), month: gregorian.getUTCMonth() + 1, day: gregorian.getUTCDate() }
     }
   }
-  if (calendarDays.size >= MAX_CACHED_DAYS) {
-    calendarDays.clear()
-  }
-  calendarDays.set(key, found)
-  return found
-}
-
-function calendarFormatter(calendar: string): Intl.DateTimeFormat {
-  let formatter = calendarFormatters.get(calendar)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(`en-u-ca-${calendar}-nu-latn`, { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' })
-    calendarFormatters.set(calendar, formatter)
-  }
-  return formatter
+  return null
 }
 
 function numericParts(formatter: Intl.DateTimeFormat, epoch: number): Record<string, number> {

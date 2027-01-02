@@ -170,6 +170,23 @@ describe('LoginThrottle', () => {
     assert.equal('retryAfter' in throttle.begin('203.0.113.5', 'example', 2000), true, 'its own address lock still holds')
   })
 
+  it('does not let one user clear the count of guesses at another from an address they share', () => {
+    const throttle = new LoginThrottle()
+    const shared = '203.0.113.5'
+    const succeed = (username: string): void => throttle.finish(attemptOf(throttle.begin(shared, username, 0)), 'success', 0)
+    succeed('example')
+    for (let round = 0; round < 5; round++) {
+      fail(throttle, shared, 'example')
+      fail(throttle, shared, 'example')
+      succeed('other')
+    }
+    assert.deepEqual(throttle.begin(shared, 'example', 0), { retryAfter: 60, reason: 'locked' })
+    assert.ok('attempt' in throttle.begin(shared, 'other', 0), 'the other user is not held back')
+    throttle.finish(attemptOf(throttle.begin(shared, 'example', 60_000)), 'success', 60_000)
+    fail(throttle, shared, 'example', 60_000)
+    assert.ok('attempt' in throttle.begin(shared, 'example', 60_000), 'the user\'s own sign-in clears the count')
+  })
+
   it('forgets a trusted address 30 days after its last sign-in', () => {
     const throttle = new LoginThrottle()
     const day = 24 * 60 * 60_000

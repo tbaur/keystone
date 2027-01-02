@@ -183,6 +183,7 @@ The server writes one JSON object per line to stdout, with `time`, `level` and `
 | `request failed` | An unexpected server error. The browser showed the same `requestId`. A client that disconnects partway through a request is logged as `request ended by the client` at debug level instead. |
 | `maintenance failed` | The hourly clean-up of old lines and sessions failed. It runs again in an hour. |
 | `old log lines removed` | The hourly clean-up removed lines past `retentionDays` or past the line ceiling. The newest line always stays, so line ids keep counting up. |
+| `the log reached its size limit, so its oldest lines were removed early` | The stored log takes 2 GiB, so lines younger than `retentionDays` had to go. Ordinary lines never get there, so look for a plugin that logs very long lines. `removed` counts the lines per instance. |
 | `uncaught exception`, `unhandled rejection` | A bug. The process exits with code 1 so that the service manager restarts it. |
 | `stopping`, `stopping now, without waiting`, `shutdown failed` | A signal asked the server to stop. A second signal stops it at once, and a failed shutdown exits with code 1. |
 
@@ -202,7 +203,7 @@ Set `KEYSTONE_LOG_LEVEL=debug` for more detail, such as failed network stat read
 | No batteries or accessory count | Homebridge is not running with `-I`. |
 | Log times are off by some hours | Keystone reads the host's time zone from Homebridge UI before each connection. Check the time zone of the Homebridge host. The `reading log times in the Homebridge host time zone` message shows the zone it uses. |
 | The login page returns to itself | The cookie is `Secure` and the page was loaded over plain HTTP. Use HTTPS, or set `cookieSecure: false` on a trusted LAN only. |
-| **Too many attempts** at login | Repeated failed sign-ins lock the address, or the user name after failures from many addresses, and the lock grows with each further failure. An address that signed in as that user in the last 30 days is not held back by the user name's lock. Wait, or restart the service. |
+| **Too many attempts** at login | Repeated failed sign-ins lock the address, or the user name after failures from many addresses, and the lock grows with each further failure. An address that signed in as that user in the last 30 days is not held back by the user name's lock. It has its own count of failures for that user instead. Wait, or restart the service. |
 | A request answers **421**, *This server does not answer for that host name* | The name in the browser's address bar is not in `allowedHosts`. Add it, or reach Keystone by a name that is listed. |
 | A banner says **New log lines cannot be saved** | Writing to the database fails, for example because the disk is full. `could not store log lines` in the server log has the cause. The banner goes away once a write works again. |
 | The top bar keeps saying **Reconnecting…** | The proxy is buffering or closing the stream. Check the `/api/stream` block above. |
@@ -242,7 +243,7 @@ To change a Homebridge user's password, change it in that Homebridge UI first, t
 
 ## Data and backups
 
-Everything lives in `dataDir`: `dashboard.sqlite` plus its `-wal` and `-shm` files. Keystone makes the directory private to the service account. It holds the log lines for `retentionDays` and the session hashes. It never holds a Homebridge password.
+Everything lives in `dataDir`: `dashboard.sqlite` plus its `-wal` and `-shm` files. Keystone makes the directory private to the service account. It holds the log lines for `retentionDays` and the session hashes. It never holds a Homebridge password. The pairing codes that Homebridge prints in its log are masked. Versions up to 1.3.2 stored them as they were. An upgrade masks them in the database, but not in backups you made before it, so delete those if you don't need them.
 
 The stored log goes back further than each Homebridge UI keeps, and only Keystone has that older part. If you want to keep it, back up the database with SQLite's own backup, which is safe while Keystone runs:
 

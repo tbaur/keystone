@@ -177,6 +177,26 @@ describe('readStamp', () => {
     }
   })
 
+  it('reads every day of the Buddhist and Persian calendars, leap days included', () => {
+    const day = 24 * 60 * 60_000
+    for (let instant = Date.UTC(2024, 0, 1, 8, 5, 9); instant < Date.UTC(2030, 0, 1); instant += day) {
+      for (const locale of ['th-TH', 'fa-IR']) {
+        const text = new Date(instant).toLocaleString(locale, { timeZone: 'UTC' })
+        assert.equal(at(text, { reference: instant + 30_000, timeZone: 'UTC' }), instant, `${locale} ${text}`)
+      }
+    }
+  })
+
+  it('does no calendar work for years that no calendar can place, so a log full of them cannot stall the server', (t) => {
+    const { mock } = t.mock.method(Intl.DateTimeFormat.prototype, 'formatToParts')
+    for (let year = 1000; year < 4000; year += 7) {
+      if (Math.abs(year - 2026) > 5 && Math.abs(year - 2026 - 543) > 2 && Math.abs(year - 2026 + 621) > 2) {
+        assert.deepEqual(readStamp(`[1/2/${year}, 10:00:00] x`, { reference: Date.UTC(2026, 9, 21), timeZone: 'UTC' }), { length: 21, ts: null, order: null })
+      }
+    }
+    assert.equal(mock.callCount(), 0)
+  })
+
   it('reads year-day-month dates once a line has shown that order', () => {
     const utc = { reference: Date.UTC(2026, 3, 3, 12), timeZone: 'UTC' }
     const proof = readStamp(`[${new Date(Date.UTC(2026, 9, 21, 20)).toLocaleString('ug', { timeZone: 'UTC' })}] x`, utc)

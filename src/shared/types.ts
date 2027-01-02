@@ -34,8 +34,8 @@ export interface LogPage {
   /** The newest stored line of any instance. A live stream starts after it. */
   latestId: number
   /**
-   * Set when a search read as many lines as one request may before it found a
-   * full page: ask for the next page before this id, not before the first
+   * Set when a page ends early, because a search read as many lines as one
+   * request may, or because the lines are very long: ask for the next page before this id, not before the first
    * line, which may be far newer or missing.
    */
   nextBefore?: number

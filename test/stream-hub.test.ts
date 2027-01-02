@@ -97,6 +97,16 @@ describe('StreamHub', () => {
     assert.equal(behind.events('logs'), 0)
   })
 
+  it('sends a reset when the lines that a returning client missed hold too much text', (t) => {
+    const { open, store } = setup(t)
+    const long = lines(80).map((each) => ({ ...each, raw: 'x'.repeat(64 * 1024) }))
+    const stored = store.append(long)
+    const behind = open(stored[0]!.id)
+    assert.deepEqual([behind.events('reset'), behind.events('logs')], [1, 0])
+    const near = open(stored[70]!.id)
+    assert.deepEqual([near.events('reset'), near.events('logs')], [0, 1])
+  })
+
   it('drops a client that has stopped reading', (t) => {
     const { hub, open, store, logger } = setup(t)
     const slow = open()

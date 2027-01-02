@@ -53,6 +53,8 @@ export class FakeHomebridge {
   accessoriesStatus = 200
   /** Requests by path, for asserting on what was polled. */
   readonly requests = new Map<string, number>()
+  /** The WebSocket extensions that each log socket offered, such as compression. */
+  readonly offeredExtensions: Array<string | undefined> = []
   private readonly timeZone: string
   private readonly bridgeName: string
   private readonly childBridges: unknown[]
@@ -85,6 +87,7 @@ export class FakeHomebridge {
     const server = createServer((req, res) => void this.handle(req, res))
     this.io = new SocketServer(server, { transports: ['websocket'] })
     this.io.of('/log').on('connection', (socket) => {
+      this.offeredExtensions.push(socket.handshake.headers['sec-websocket-extensions'])
       socket.on('tail-log', () => this.tail(socket))
       socket.on('disconnect', () => this.tails.delete(socket))
     })

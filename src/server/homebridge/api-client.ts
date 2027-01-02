@@ -40,6 +40,8 @@ export interface ApiClientOptions {
 export const AUTH_RETRY_MS = 6 * 60_000
 
 const DEFAULT_TIMEOUT_MS = 10_000
+/** Several times what a very large Homebridge answers. Reading stops here, so one instance cannot use up the memory. */
+export const MAX_ANSWER_BYTES = 16 * 1024 * 1024
 /** Log in again this long before the token expires, or halfway through a shorter token's life. */
 const RENEW_EARLY_MS = 5 * 60_000
 
@@ -160,16 +162,39 @@ export class HomebridgeApi {
       await response.body?.cancel()
       throw new HomebridgeApiError('http', `${path} answered ${response.status}`, { status: response.status })
     }
+    const text = await this.text(response, path)
     try {
-      return await response.json()
+      return JSON.parse(text) as unknown
     } catch (error) {
-      if (error instanceof SyntaxError) {
-        throw new HomebridgeApiError('invalid', `${path} did not answer with JSON`, { cause: error })
+      throw new HomebridgeApiError('invalid', `${path} did not answer with JSON`, { cause: error })
+    }
+  }
+
+  /** The body as text, up to MAX_ANSWER_BYTES. Leaving the loop early cancels the rest of the body. */
+  private async text(response: Response, path: string): Promise<string> {
+    const body: AsyncIterable<Uint8Array> | null = response.body
+    if (!body) {
+      return ''
+    }
+    const chunks: Uint8Array[] = []
+    let size = 0
+    try {
+      for await (const chunk of body) {
+        size += chunk.length
+        if (size > MAX_ANSWER_BYTES) {
+          throw new HomebridgeApiError('invalid', `${path} answered with more than ${MAX_ANSWER_BYTES / 1024 / 1024} MiB`)
+        }
+        chunks.push(chunk)
+      }
+    } catch (error) {
+      if (error instanceof HomebridgeApiError) {
+        throw error
       }
       // The body stopped arriving: the request's time ran out, or the connection broke.
       const timeoutMs = this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS
       throw new HomebridgeApiError('unreachable', isTimeout(error) ? `no answer within ${timeoutMs} ms` : `${path} broke off its answer`, { cause: error })
     }
+    return new TextDecoder().decode(Buffer.concat(chunks))
   }
 }
 
