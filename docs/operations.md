@@ -182,7 +182,8 @@ The server writes one JSON object per line to stdout, with `time`, `level` and `
 | `apiUrl uses plain http to another host` | The Homebridge password crosses the network unencrypted. Use HTTPS for that `apiUrl`. |
 | `request failed` | An unexpected server error. The browser showed the same `requestId`. A client that disconnects partway through a request is logged as `request ended by the client` at debug level instead. |
 | `maintenance failed` | The hourly clean-up of old lines and sessions failed. It runs again in an hour. |
-| `old log lines removed` | The hourly clean-up removed lines past `retentionDays` or past the line ceiling. The newest line always stays, so line ids keep counting up. |
+| `old log lines removed` | The hourly clean-up removed lines past `retentionDays`. The newest line always stays, so line ids keep counting up. |
+| `the log reached its line limit, so its oldest lines were removed early` | More than two million lines are stored, so lines younger than `retentionDays` had to go, from the instance that had the most. Look for a plugin that logs too much, or lower `retentionDays`. `removed` counts the lines per instance. |
 | `the log reached its size limit, so its oldest lines were removed early` | The stored log takes 2 GiB, so lines younger than `retentionDays` had to go. Ordinary lines never get there, so look for a plugin that logs very long lines. `removed` counts the lines per instance. |
 | `uncaught exception`, `unhandled rejection` | A bug. The process exits with code 1 so that the service manager restarts it. |
 | `stopping`, `stopping now, without waiting`, `shutdown failed` | A signal asked the server to stop. A second signal stops it at once, and a failed shutdown exits with code 1. |

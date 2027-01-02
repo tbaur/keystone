@@ -110,7 +110,7 @@ describe('LogStore', () => {
 
   it('keeps the newest line when every line is past retention, so ids keep counting up', () => {
     store.append([line({ receivedAt: 1 }), line({ receivedAt: 2 })])
-    assert.equal(store.pruneBatch(1000, 0, 10), 1)
+    assert.equal(store.pruneBatch(1000, 10), 1)
     const [next] = store.append([line({ receivedAt: 2000 })])
     assert.equal(next?.id, 3, 'not 1 again')
   })
@@ -154,6 +154,17 @@ describe('LogStore', () => {
     assert.deepEqual(store.sizeAfter(3, 10), { lines: 0, bytes: 0 })
   })
 
+  it('pages on past a line that the clean-up has removed, to the older lines of another instance', () => {
+    const small = new LogStore(openDatabase(':memory:'), { scanBudget: 2 })
+    small.append([...[1, 2, 3].map((ts) => line({ instance: 'example-2', ts })), ...[4, 5, 6].map((ts) => line({ ts }))])
+    small.pruneOldest('example-1', 2)
+    const ids = (before: number, search?: string): number[] => small.page({ search }, 10, before).lines.map((l) => l.id)
+    assert.deepEqual(ids(5), [1, 2, 3])
+    assert.deepEqual(ids(3), [1, 2], 'a line that is still there is left out, as before')
+    assert.deepEqual(ids(5, 'he'), [2, 3], 'a search that scans starts its budget there too')
+    assert.deepEqual(ids(1), [])
+  })
+
   it('returns the lines after an id, for a stream that reconnects', () => {
     const stored = store.append([line(), line(), line()])
     assert.deepEqual(store.after(stored[0]!.id, 10).map((l) => l.id), [stored[1]!.id, stored[2]!.id])
@@ -188,15 +199,16 @@ describe('LogStore', () => {
     assert.deepEqual([counts[0]?.plugin, counts[0]?.count], ['p1000', 2])
   })
 
-  it('prunes by arrival time, then by count, a batch at a time', () => {
-    store.append([line({ receivedAt: 1 }), line({ receivedAt: 2 }), line({ receivedAt: 5000 }), line({ receivedAt: 6000 }), line({ receivedAt: 7000 })])
-    const capId = store.capThreshold(2)
-    assert.equal(capId, 3, 'the newest two ids stay')
-    assert.equal(store.capThreshold(10), 0, 'nothing is over a cap of ten')
-    assert.equal(store.pruneBatch(1000, capId, 1), 1)
-    assert.equal(store.pruneBatch(1000, capId, 10), 2)
-    assert.equal(store.pruneBatch(1000, capId, 10), 0)
-    assert.equal(store.page({}, 10).lines.length, 2)
+  it('prunes by arrival time, and one instance from its oldest line, a batch at a time', () => {
+    const other = { instance: 'example-2', receivedAt: 5000 }
+    store.append([line({ receivedAt: 1 }), line({ receivedAt: 2 }), line(other), line({ receivedAt: 5000 }), line({ receivedAt: 6000 }), line({ receivedAt: 7000 })])
+    assert.equal(store.pruneBatch(1000, 1), 1)
+    assert.equal(store.pruneBatch(1000, 10), 1)
+    assert.equal(store.pruneBatch(1000, 10), 0)
+    assert.deepEqual([...store.linesByInstance()], [['example-1', 3], ['example-2', 1]])
+    assert.deepEqual(store.pruneOldest('example-1', 1), { lines: 1, bytes: 5 })
+    assert.deepEqual(store.pruneOldest('example-1', 10), { lines: 1, bytes: 5 }, 'the newest line of all stays')
+    assert.deepEqual(store.after(0, 10).map((l) => [l.id, l.instance]), [[3, 'example-2'], [6, 'example-1']])
     assert.deepEqual(store.page({ search: 'hello' }, 10).lines.length, 2, 'the search index follows deletes')
     store.optimize()
   })
