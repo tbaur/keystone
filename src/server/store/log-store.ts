@@ -56,7 +56,7 @@ const COLUMNS = 'id, instance, ts, plugin, level, system, raw, message_offset'
 export const MAX_PAGE = 1000
 /** A page ends early once its lines hold this much text. A line can be 64 KiB, so 1000 of them would be a huge answer. */
 export const MAX_PAGE_CHARS = 4 * 1024 * 1024
-/** A plugin chooses the name it logs under, so the number of names has no limit of its own. */
+/** Per instance. A plugin chooses the name it logs under, so the number of names has no limit of its own. */
 const MAX_COUNTS = 1000
 /**
  * A search first asks the trigram index for up to this many of the newest
@@ -188,12 +188,15 @@ export class LogStore {
     return rows.reverse().map((row) => stripAnsiText(asString(asRecord(row)?.raw) ?? '')).filter((plain) => plain.trim() !== '')
   }
 
-  /** Errors and warnings per instance and plugin logged since `since`, the MAX_COUNTS largest. */
+  /** Errors and warnings per instance and plugin logged since `since`, the MAX_COUNTS largest of each instance. */
   counts(since: number): LogCount[] {
     const rows = this.statement(
-      `SELECT instance, plugin, level, COUNT(*) AS count FROM logs
-       WHERE ts >= ? AND level IN ('error', 'warn') AND system = 0
-       GROUP BY instance, plugin, level ORDER BY count DESC LIMIT ?`,
+      `SELECT instance, plugin, level, count FROM (
+         SELECT instance, plugin, level, COUNT(*) AS count,
+           ROW_NUMBER() OVER (PARTITION BY instance ORDER BY COUNT(*) DESC) AS place
+         FROM logs WHERE ts >= ? AND level IN ('error', 'warn') AND system = 0
+         GROUP BY instance, plugin, level
+       ) WHERE place <= ? ORDER BY count DESC`,
     ).all(since, MAX_COUNTS)
     return rows.map(readCount)
   }
@@ -226,11 +229,19 @@ export class LogStore {
     return removed
   }
 
-  /** Delete up to `batch` of the oldest lines, but never the newest line. Returns how many went. */
-  pruneOldest(batch: number): number {
-    return Number(this.statement(
-      'DELETE FROM logs WHERE id IN (SELECT id FROM logs WHERE id < (SELECT MAX(id) FROM logs) ORDER BY id LIMIT ?)',
-    ).run(batch).changes)
+  /** Delete up to `batch` of one instance's oldest lines, but never the newest line of all. Returns how many went, and the bytes of text in them. */
+  pruneOldest(instance: string, batch: number): { lines: number, bytes: number } {
+    const rows = this.statement(
+      `DELETE FROM logs WHERE id IN (SELECT id FROM logs WHERE instance = ? AND id < (SELECT MAX(id) FROM logs) ORDER BY id LIMIT ?)
+       RETURNING octet_length(raw) AS bytes`,
+    ).all(instance, batch)
+    return { lines: rows.length, bytes: rows.reduce((sum, row) => sum + (asNumber(asRecord(row)?.bytes) ?? 0), 0) }
+  }
+
+  /** The bytes of text stored for each instance. */
+  bytesByInstance(): Map<string, number> {
+    const rows = this.statement('SELECT instance, SUM(octet_length(raw)) AS bytes FROM logs GROUP BY instance').all()
+    return new Map(rows.map((row) => [asString(asRecord(row)?.instance) ?? '', asNumber(asRecord(row)?.bytes) ?? 0]))
   }
 
   /** The bytes of the database that hold something. Space that deleted lines left free does not count, because new lines fill it first. */

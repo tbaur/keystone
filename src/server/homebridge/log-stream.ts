@@ -10,9 +10,9 @@ import { io, type Socket } from 'socket.io-client'
 import type { ConnectionState } from '../../shared/types.ts'
 import { asRecord, asString } from '../json.ts'
 import type { Logger } from '../logger.ts'
-import { LineSplitter, parseLine, stripAnsiText, type LineContext } from '../logs/line-parser.ts'
+import { LineSplitter, MAX_LINE, parseLine, stripAnsiText, TRUNCATED, type LineContext } from '../logs/line-parser.ts'
 import { redactCodes } from '../logs/redact.ts'
-import { isUiBanner, replayStart } from '../logs/replay.ts'
+import { isUiBanner, REPLAY_COMPARE_LINES, replayStart } from '../logs/replay.ts'
 import { knownTimeZone, type DateOrder, type StampContext } from '../logs/timestamp.ts'
 import type { NewLogLine } from '../store/log-store.ts'
 import { AUTH_RETRY_MS, HomebridgeApiError, type HomebridgeApi } from './api-client.ts'
@@ -43,10 +43,14 @@ export interface StreamTiming {
 }
 
 const DEFAULT_TIMING: StreamTiming = { replayQuietMs: 1000, replayMaxMs: 10_000, connectTimeoutMs: 10_000, retryBaseMs: 1000 }
-/** Homebridge UI sends its log in pieces of at most 64 KiB. A far larger message closes the socket. */
-const MAX_MESSAGE_BYTES = 1024 * 1024
-/** A replay is at most 500 lines. Past this much text it ends at once, and the lines that follow count as live. */
-const MAX_REPLAY_CHARS = 4 * 1024 * 1024
+/** Homebridge UI can send a whole line as one message, however long it is. This is far past any real line, and a larger message closes the socket. */
+const MAX_MESSAGE_BYTES = 16 * 1024 * 1024
+/**
+ * The most that a real replay can hold. Past this it ends at once, and the
+ * lines that follow count as live. A lower limit could cut a real replay
+ * before the lines that are already stored, and store those again.
+ */
+const MAX_REPLAY_CHARS = REPLAY_COMPARE_LINES * (MAX_LINE + TRUNCATED.length)
 /** An error that the other side worded goes on the card and in the server log, so it is cut. */
 const MAX_REASON = 200
 const TERMINAL_SIZE = { cols: 200, rows: 50 }

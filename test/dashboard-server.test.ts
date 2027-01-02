@@ -64,7 +64,8 @@ describe('Maintenance', () => {
         calls.push(`batch below ${capId}`)
         return batches.shift() ?? 0
       },
-      pruneOldest: () => 0,
+      pruneOldest: () => ({ lines: 0, bytes: 0 }),
+      bytesByInstance: () => new Map<string, number>(),
       usedBytes: () => 0,
       optimize: () => {
         calls.push('optimize')
@@ -94,18 +95,22 @@ describe('Maintenance', () => {
     assert.equal(calls.filter((call) => call.startsWith('batch')).length, 1)
   })
 
-  it('removes the oldest lines while the log takes too much space, and says so', async (t) => {
+  it('removes the oldest lines of the largest instance while the log takes too much space, and says so', async (t) => {
     const store = new LogStore(openDatabase(tempDir(t)))
     const long = { instance: 'example-1', ts: 1, receivedAt: Date.now(), plugin: null, level: 'info' as const, system: false, raw: 'x'.repeat(8 * 1024), messageOffset: 0 }
+    const quiet = { ...long, instance: 'example-2', raw: 'quiet' }
+    store.append([quiet, quiet])
     const stored = store.append(Array.from({ length: 2000 }, () => long))
     const logger = memoryLogger()
     const maxStoredBytes = 8 * 1024 * 1024
     assert.ok(store.usedBytes() > maxStoredBytes)
     await new Maintenance({ store, sessions: { removeExpired: () => undefined }, logger, retentionDays: 7, maxStoredBytes }).run()
     assert.ok(store.usedBytes() <= maxStoredBytes, `${store.usedBytes()} bytes`)
-    const left = store.after(0, 5000)
+    assert.equal(store.page({ instances: ['example-2'] }, 10).lines.length, 2, 'the other instance keeps its history')
+    const left = store.page({ instances: ['example-1'] }, 1000).lines
     assert.ok(left.length > 0 && left.at(-1)?.id === stored.at(-1)?.id, 'the newest lines stay')
-    assert.equal(logger.records.find((record) => record.level === 'warn')?.removed, stored.length - left.length)
+    const count = store.sizeAfter(0, 5000).lines - 2
+    assert.deepEqual(logger.records.find((record) => record.level === 'warn')?.removed, { 'example-1': stored.length - count })
   })
 
   it('runs early after a lot of new text, but not once stopped', async () => {

@@ -180,9 +180,11 @@ describe('LogStore', () => {
   })
 
   it('lists only the plugins with the most errors when there are very many', () => {
+    store.append([line({ instance: 'example-2', level: 'error', plugin: 'rare' })])
     store.append([...Array.from({ length: 1001 }, (_, i) => line({ level: 'error', plugin: `p${i}` })), line({ level: 'error', plugin: 'p1000' })])
     const counts = store.counts(0)
-    assert.equal(counts.length, 1000)
+    assert.equal(counts.filter((count) => count.instance === 'example-1').length, 1000)
+    assert.ok(counts.some((count) => count.plugin === 'rare'), 'a noisy instance does not push out another one')
     assert.deepEqual([counts[0]?.plugin, counts[0]?.count], ['p1000', 2])
   })
 

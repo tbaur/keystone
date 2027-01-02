@@ -155,7 +155,7 @@ export function warnAboutPlainHttp(config: Pick<Config, 'instances'>, logger: Lo
 }
 
 export interface MaintenanceDeps {
-  store: Pick<LogStore, 'capThreshold' | 'pruneBatch' | 'pruneOldest' | 'usedBytes' | 'optimize'>
+  store: Pick<LogStore, 'capThreshold' | 'pruneBatch' | 'pruneOldest' | 'bytesByInstance' | 'usedBytes' | 'optimize'>
   sessions: Pick<SessionStore, 'removeExpired'>
   logger: Logger
   retentionDays: number
@@ -225,20 +225,35 @@ export class Maintenance {
     }
   }
 
-  /** Remove the oldest lines while the log takes more than its share of the disk, which only very long lines can make it do. */
+  /**
+   * Remove lines while the log takes more than its share of the disk, which
+   * only very long lines can make it do. They come from the instance that
+   * stores the most at the time, so a flood costs the others no history.
+   */
   private async pruneToSize(): Promise<void> {
     const { store, logger } = this.deps
     const maxBytes = this.deps.maxStoredBytes ?? MAX_STORED_BYTES
-    let removed = 0
+    if (store.usedBytes() <= maxBytes) {
+      return
+    }
+    const sizes = store.bytesByInstance()
+    const removed: Record<string, number> = {}
     while (!this.stopped && store.usedBytes() > maxBytes) {
-      const step = store.pruneOldest(PRUNE_LONG_BATCH)
-      if (step === 0) {
+      const [largest] = [...sizes].sort(([, a], [, b]) => b - a)
+      if (!largest) {
         break
       }
-      removed += step
+      const [instance, bytes] = largest
+      const step = store.pruneOldest(instance, PRUNE_LONG_BATCH)
+      if (step.lines === 0) {
+        sizes.delete(instance)
+        continue
+      }
+      sizes.set(instance, bytes - step.bytes)
+      removed[instance] = (removed[instance] ?? 0) + step.lines
       await yieldToEvents()
     }
-    if (removed > 0) {
+    if (Object.keys(removed).length > 0) {
       logger.warn('the log reached its size limit, so its oldest lines were removed early', { removed })
     }
   }
