@@ -17,6 +17,7 @@ describe('redactCodes', () => {
       [`\u001b[30;47m    │ ${FAKE_PIN} │     \u001b[39;49m`, '\u001b[30;47m    │ ********** │     \u001b[39;49m'],
       [`Please add [Camera] manually in Home app. Setup Code: ${FAKE_PIN}`, 'Please add [Camera] manually in Home app. Setup Code: **********'],
       [`{"pin":"${FAKE_PIN}"}`, '{"pin":"**********"}'],
+      ['    │ 00000000 │     ', '    │ ******** │     '],
       [FAKE_SETUP_URI, 'X-HM://*************'],
       ['Manual Pairing Code: 0000-000-0000', 'Manual Pairing Code: *************'],
       ['   Manual Code: 00000000000', '   Manual Code: ***********'],

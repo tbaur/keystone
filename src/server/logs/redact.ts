@@ -12,12 +12,14 @@
 import { stripAnsiText } from './line-parser.ts'
 
 /**
- * In turn: a HomeKit PIN (`031-45-154`), a Matter manual code
+ * In turn: a HomeKit PIN (`031-45-154`), a PIN in another form in the box that
+ * Homebridge draws around it, a Matter manual code
  * (`0000-000-0000`, or 11 or 21 digits after its label), and the payloads that
  * the HomeKit and Matter QR codes hold.
  */
 const CODES = new RegExp([
   String.raw`(?<!\d)\d{3}-\d{2}-\d{3}(?!\d)`,
+  String.raw`(?<=│ )\d[\d -]{6,}\d(?= │)`,
   String.raw`(?<!\d)\d{4}-\d{3}-\d{4}(?!\d)`,
   String.raw`(?<=Manual (?:Pairing )?Code: )\d{11,21}`,
   String.raw`(?<=X-HM:\/\/)[0-9A-Z]+`,
