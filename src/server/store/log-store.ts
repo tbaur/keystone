@@ -74,6 +74,13 @@ const MIN_INDEXED_SEARCH = 3
  */
 const SCAN_BUDGET = 100_000
 
+/**
+ * True for lines before the line with the given id. The clean-up may have
+ * removed that line while older ones of another instance stay, so then this
+ * goes on from the nearest line stored before it, and includes that one.
+ */
+const BEFORE_LINE = '(ts, id) < (SELECT ts, id + (id <> ?) FROM logs WHERE id <= ? ORDER BY id DESC LIMIT 1)'
+
 export interface LogStoreOptions {
   /** For tests: lines a search may read per page. */
   scanBudget?: number
@@ -124,8 +131,8 @@ export class LogStore {
     const latestId = this.latestId()
     const where = this.filterSql(filter)
     if (beforeId !== undefined) {
-      where.clauses.push('(ts, id) < (SELECT ts, id FROM logs WHERE id = ?)')
-      where.params.push(beforeId)
+      where.clauses.push(BEFORE_LINE)
+      where.params.push(beforeId, beforeId)
     }
     // A scan reads no further back than the line `scanBudget` lines before the cursor.
     const bound = where.isScan ? this.scanBound(beforeId) : undefined
@@ -157,8 +164,8 @@ export class LogStore {
 
   /** The line `scanBudget` lines back in page order from the cursor, or undefined when the log is shorter than that. */
   private scanBound(beforeId: number | undefined): { ts: number, id: number } | undefined {
-    const cursor = beforeId === undefined ? '' : 'WHERE (ts, id) < (SELECT ts, id FROM logs WHERE id = ?)'
-    const params = beforeId === undefined ? [this.scanBudget - 1] : [beforeId, this.scanBudget - 1]
+    const cursor = beforeId === undefined ? '' : `WHERE ${BEFORE_LINE}`
+    const params = beforeId === undefined ? [this.scanBudget - 1] : [beforeId, beforeId, this.scanBudget - 1]
     const row = asRecord(this.statement(`SELECT ts, id FROM logs ${cursor} ORDER BY ts DESC, id DESC LIMIT 1 OFFSET ?`).get(...params))
     const ts = asNumber(row?.ts)
     const id = asNumber(row?.id)

@@ -154,6 +154,17 @@ describe('LogStore', () => {
     assert.deepEqual(store.sizeAfter(3, 10), { lines: 0, bytes: 0 })
   })
 
+  it('pages on past a line that the clean-up has removed, to the older lines of another instance', () => {
+    const small = new LogStore(openDatabase(':memory:'), { scanBudget: 2 })
+    small.append([...[1, 2, 3].map((ts) => line({ instance: 'example-2', ts })), ...[4, 5, 6].map((ts) => line({ ts }))])
+    small.pruneOldest('example-1', 2)
+    const ids = (before: number, search?: string): number[] => small.page({ search }, 10, before).lines.map((l) => l.id)
+    assert.deepEqual(ids(5), [1, 2, 3])
+    assert.deepEqual(ids(3), [1, 2], 'a line that is still there is left out, as before')
+    assert.deepEqual(ids(5, 'he'), [2, 3], 'a search that scans starts its budget there too')
+    assert.deepEqual(ids(1), [])
+  })
+
   it('returns the lines after an id, for a stream that reconnects', () => {
     const stored = store.append([line(), line(), line()])
     assert.deepEqual(store.after(stored[0]!.id, 10).map((l) => l.id), [stored[1]!.id, stored[2]!.id])
