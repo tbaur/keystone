@@ -159,6 +159,19 @@ describe('Maintenance', () => {
     assert.equal(calls.length, before)
   })
 
+  it('runs early after very many short lines, which take far more space than their text', async () => {
+    const { store, calls } = fakeStore([])
+    const maintenance = new Maintenance({ store, sessions: { removeExpired: () => undefined }, logger: memoryLogger(), retentionDays: 7 })
+    const line = { id: 1, instance: 'example-1', ts: 1, plugin: null, level: 'info' as const, message: 'x', system: false }
+    const lines = Array<typeof line>(400_000).fill(line)
+    maintenance.noteStored(lines)
+    await maintenance.idle()
+    assert.deepEqual(calls, [])
+    maintenance.noteStored(lines)
+    await maintenance.idle()
+    assert.equal(calls.at(-1), 'optimize')
+  })
+
   it('runs as the server starts', async (t) => {
     const dir = tempDir(t)
     const store = new LogStore(openDatabase(dir))

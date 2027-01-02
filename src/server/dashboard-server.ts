@@ -34,8 +34,10 @@ const MAINTENANCE_MS = 60 * 60_000
 /** Ceilings on the stored log whatever the retention, so a runaway plugin cannot fill the disk. Two million ordinary lines take under 1 GiB. */
 const MAX_STORED_LINES = 2_000_000
 const MAX_STORED_BYTES = 2 * 1024 ** 3
-/** After this much new text, the clean-up runs without waiting for its hour. */
-const EARLY_RUN_CHARS = 128 * 1024 * 1024
+/** After about this much new data, the clean-up runs without waiting for its hour. */
+const EARLY_RUN_BYTES = 128 * 1024 * 1024
+/** What a line takes on disk besides its text, for its other columns and its place in the indexes. Measured at about 180 bytes. */
+const LINE_OVERHEAD_BYTES = 200
 /** Lines deleted per step of a prune, with a pause for other work after each step. */
 const PRUNE_BATCH = 10_000
 /** The same while the log is over its size, when lines are long and each one takes more time. */
@@ -170,7 +172,7 @@ export class Maintenance {
   private readonly deps: MaintenanceDeps
   private running: Promise<void> | null = null
   private stopped = false
-  private charsSinceRun = 0
+  private bytesSinceRun = 0
 
   constructor(deps: MaintenanceDeps) {
     this.deps = deps
@@ -183,11 +185,11 @@ export class Maintenance {
     return this.running
   }
 
-  /** Count new lines, and clean up early after a lot of text, so a flood cannot outgrow the ceiling within the hour. */
+  /** Add up new lines, and clean up early after a lot of them, so a flood of long or short lines cannot far outgrow the limits within the hour. */
   noteStored(lines: readonly LogLine[]): void {
-    this.charsSinceRun += lines.reduce((sum, line) => sum + line.message.length, 0)
-    if (this.charsSinceRun >= EARLY_RUN_CHARS && !this.stopped) {
-      this.charsSinceRun = 0
+    this.bytesSinceRun += lines.reduce((sum, line) => sum + line.message.length + LINE_OVERHEAD_BYTES, 0)
+    if (this.bytesSinceRun >= EARLY_RUN_BYTES && !this.stopped) {
+      this.bytesSinceRun = 0
       void this.run()
     }
   }
